@@ -1,5 +1,5 @@
 // Gmail check through the shared scheduler (interval from settings) and the «Check now» button: new letters are
-// parsed into inbox items and bills; unknown ones go to Grok when the user turned that on. Bills are marked paid
+// parsed into inbox items and bills; letters it can't read stay in the inbox as «unparsed». Bills are marked paid
 // when a matching expense appears.
 import { state, update } from './state.js';
 import { t } from './i18n.js';
@@ -7,25 +7,12 @@ import { toast, uid } from './ui.js';
 import { today } from './dates.js';
 import { register } from './scheduler.js';
 import { MINUTE } from './notify-calc.js';
-import { categories } from './views/finance.js';
-import { DEFAULT_MAIL_RULES, processLetter, parseGrokAnswer, expenseFromMoney, billPaidBy } from './mail-parse.js';
+import { DEFAULT_MAIL_RULES, processLetter, billPaidBy } from './mail-parse.js';
 
 let running = false;
 export const isMailChecking = () => running;
 export const mailRules = () => (state.data.mailRules.length ? state.data.mailRules : DEFAULT_MAIL_RULES);
 export const mailErrorText = (code) => t(`mail.error.${['auth', 'network', 'no_password', 'bad_address', 'imap', 'busy'].includes(code) ? code : 'other'}`);
-
-/** Grok reads an unknown letter (sender, subject, date, first 3000 characters) and answers in strict JSON. */
-async function askGrok(letter, base, ctx) {
-  const cats = categories('expense');
-  const res = await window.api.mail.grok({ from: letter.from, subject: letter.subject, date: letter.date, text: `${letter.text}\n${letter.pdf || ''}`, categories: cats, model: state.data.settings.grokModel });
-  const a = res.ok ? parseGrokAnswer(res.text, cats) : null;
-  if (!a) return null;
-  if (!a.isFinancial) return { items: [], bills: [] };
-  if (a.kind === 'alert') return { items: [{ ...base, kind: 'alert' }], bills: [] };
-  if (!a.amount) return null;
-  return expenseFromMoney(base, { money: { amount: a.amount, currency: a.currency || '€' }, merchant: a.merchant, dueDate: a.dueDate, category: a.category, kind: a.kind === 'income' ? 'income' : 'expense', date: a.date }, ctx);
-}
 
 export async function checkMail({ silent = true } = {}) {
   const m = state.data.settings.mail;
@@ -41,12 +28,10 @@ export async function checkMail({ silent = true } = {}) {
       if (!silent) toast(mailErrorText(res.error));
       return;
     }
-    const useGrok = m.grok && state.data.settings.grokMode === 'api';
     let added = 0;
     for (const letter of res.letters) {
-      const ctx = { rules: state.data.rules, mailRules: mailRules(), apps: state.data.career.applications, finance: state.data.finance, inbox: state.data.inbox, wishlist: state.data.wishlist, rates: state.data.rates, main: state.data.settings.currency, today: today(), makeId: uid };
-      let out = processLetter(letter, ctx);
-      if (out.needsGrok) out = (useGrok && (await askGrok(letter, out.unparsed, ctx))) || { items: [out.unparsed], bills: [] };
+      const ctx = { rules: state.data.rules, mailRules: mailRules(), apps: state.data.career.applications, finance: state.data.finance, inbox: state.data.inbox, rates: state.data.rates, main: state.data.settings.currency, today: today(), makeId: uid };
+      const out = processLetter(letter, ctx);
       if (!out.items.length && !out.bills.length) continue;
       added += out.items.length;
       update((d) => {

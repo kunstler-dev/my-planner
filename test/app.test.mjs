@@ -72,13 +72,11 @@ test('search index: everything searchable, fuzzy, recent first', () => {
       { id: 'e2', type: 'expense', amount: 3, category: 'Еда', note: 'Кофе', date: '2026-10-29' },
     ],
     career: { applications: [{ id: 'a1', company: 'Siemens', position: 'Fachinformatiker', city: 'München' }] },
-    projects: [{ id: 'p1', name: 'Planner' }],
-    wishlist: [{ id: 570, name: 'Dota 2' }],
     channels: [{ username: 'durov', title: 'Durov' }],
     inbox: [{ id: 'i1', status: 'new', title: 'Vodafone', sender: 'rechnung@vodafone.test' }],
   };
   const idx = buildIndex(data);
-  assert.equal(idx.length, 9);
+  assert.equal(idx.length, 7);
   assert.equal(search(idx, 'siem')[0].id, 'a1');
   assert.equal(search(idx, 'фахинф').length, 0);
   assert.deepEqual(
@@ -86,7 +84,7 @@ test('search index: everything searchable, fuzzy, recent first', () => {
     ['e2', 'e1'],
     'recent first',
   );
-  assert.equal(search(idx, 'plnr')[0].id, 'p1', 'letters in order');
+  assert.equal(search(idx, 'vdfn')[0].id, 'i1', 'letters in order');
   assert.equal(search(idx, '12.5')[0].id, 'e1', 'by amount');
   assert.equal(search(idx, 'vodafone')[0].kind, 'inbox');
   assert.ok(matchScore('Einladung', 'einl') > matchScore('Neue Einladung', 'einl'));

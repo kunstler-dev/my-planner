@@ -11,21 +11,15 @@ import { syncRecurring } from './views/finance-extra.js';
 import { accountsView } from './views/accounts.js';
 import { channelView } from './views/channel.js';
 import { careerView } from './views/career.js';
-import { projectsView } from './views/projects.js';
 import { tasksView } from './views/tasks.js';
 import { notesView } from './views/notes.js';
-import { gamesView } from './views/games.js';
-import { grokView } from './views/grok.js';
 import { settingsView } from './views/settings.js';
 import { reviewView } from './views/review.js';
 import { initLock, isLocked, lockScreen, onShown } from './lock.js';
 import { openSearch } from './search.js';
-import { hideGrokWeb } from './grok-web.js';
 import { noteModal } from './views/notes.js';
 import { setFinanceMonth } from './views/finance.js';
-import { setGamesTab } from './views/games.js';
-import { stopTimer, startTimer, syncTray, tickTimerDom } from './timer.js';
-import { autoHabitMarks, elapsedText } from './productivity-calc.js';
+import { autoHabitMarks } from './productivity-calc.js';
 import { today } from './dates.js';
 import { inboxView } from './views/inbox.js';
 import { newItems } from './inbox.js';
@@ -40,22 +34,18 @@ const VIEWS = {
   accounts: { icon: 'card', render: accountsView },
   inbox: { icon: 'inbox', render: inboxView },
   career: { icon: 'briefcase', render: careerView },
-  projects: { icon: 'rocket', render: projectsView },
   channel: { icon: 'send', render: channelView },
   tasks: { icon: 'list', render: tasksView },
   notes: { icon: 'note', render: notesView },
-  games: { icon: 'gamepad', render: gamesView },
   review: { icon: 'chart', render: reviewView },
-  grok: { icon: 'spark', render: grokView },
   settings: { icon: 'gear', render: settingsView },
 };
-const NAV = [['home'], ['money', 'finance', 'accounts', 'inbox'], ['work', 'career', 'projects', 'channel'], ['personal', 'tasks', 'notes', 'games', 'review'], ['assistant', 'grok']];
+const NAV = [['home'], ['money', 'finance', 'accounts', 'inbox'], ['work', 'career', 'channel'], ['personal', 'tasks', 'notes', 'review']];
 
 export function go(view, opts) {
   state.view = view;
   state.viewOpts = opts || null;
   if (opts?.kind === 'entry' && opts.ref) setFinanceMonth(opts.ref);
-  if (opts?.kind === 'game') setGamesTab('wishlist');
   render();
   document.getElementById('main').scrollTop = 0;
   // From the search: the found item is scrolled into view and blinks.
@@ -133,18 +123,7 @@ function renderNav() {
   const s = state.data.settings;
   const dark = s.theme === 'dark';
   const nextLang = LANGS[(LANGS.indexOf(s.lang) + 1) % LANGS.length];
-  const tm = state.data.timer;
-  const running = tm && state.data.projects.find((p) => p.id === tm.projectId);
   document.getElementById('nav-bottom').replaceChildren(
-    // The running project timer, always in sight.
-    running &&
-      h(
-        'button',
-        { class: 'nav-item nav-timer', title: running.name, onclick: () => go('projects') },
-        icon('clock'),
-        h('span', { class: 'nav-label' }, running.name),
-        h('span', { class: 'nav-lang', 'data-timer-start': tm.startedAt }, elapsedText(Date.now() - tm.startedAt)),
-      ),
     navItem('settings'),
     h(
       'button',
@@ -250,8 +229,6 @@ function onCommand(msg) {
   if (msg?.cmd === 'go' && VIEWS[msg.view]) go(msg.view);
   else if (msg?.cmd === 'expense' || msg?.cmd === 'income') entryModal({ type: msg.cmd });
   else if (msg?.cmd === 'shown') onShown();
-  else if (msg?.cmd === 'timer-stop') stopTimer();
-  else if (msg?.cmd === 'timer-start' && state.data.timerLast) startTimer(state.data.timerLast);
   else if (msg?.cmd === 'add-entry' && msg.entry) {
     // From the quick entry window: saved here, the only window that writes data.
     const e = { id: uid(), ...msg.entry, category: msg.entry.category || CAT.other };
@@ -278,7 +255,6 @@ function render() {
   // Locked: only the PIN screen, no section and no menu is drawn.
   document.documentElement.toggleAttribute('data-locked', isLocked());
   if (isLocked()) {
-    hideGrokWeb();
     document.getElementById('nav').replaceChildren();
     document.getElementById('nav-bottom').replaceChildren();
     // Background updates re-render often; the PIN field keeps what was typed.
@@ -302,11 +278,9 @@ async function boot() {
   window.api.onCommand(onCommand);
   onDayChange(checkRecurring);
   register('notify', MINUTE, () => checkNotifications());
-  // Habits with a rule check themselves; the tray shows the running timer.
+  // Habits with a rule check themselves.
   register('habits-auto', 5 * MINUTE, applyAutoHabits);
-  register('timer-tray', MINUTE, syncTray);
   onDayChange(applyAutoHabits);
-  setInterval(tickTimerDom, 15000);
   render();
   // Background tasks are registered before the first check, so they run right after start.
   await startAccountSync();

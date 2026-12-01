@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { createBackups } = require('./backups');
 
-const VERSION = 4;
+const VERSION = 5;
 const CURRENCIES = ['€', '₴'];
 const LANGS = ['ru', 'uk', 'de'];
 
@@ -24,7 +24,7 @@ function defaultDocs() {
 
 // Notification types are switched on by default; quiet hours 23:00–08:00.
 function defaultNotify() {
-  return { recurring: true, budget: true, followUp: true, habits: true, bills: true, alerts: true, contracts: true, steam: true, jobs: true, timer: true, review: true, update: true, habitsAt: '20:00', quietFrom: '23:00', quietTo: '08:00' };
+  return { recurring: true, budget: true, followUp: true, habits: true, bills: true, alerts: true, contracts: true, jobs: true, review: true, update: true, habitsAt: '20:00', quietFrom: '23:00', quietTo: '08:00' };
 }
 
 function defaultData() {
@@ -36,8 +36,6 @@ function defaultData() {
       currency: '€',
       pets: true,
       petsColor: false,
-      grokModel: 'grok-4',
-      grokMode: 'web',
       activeChannel: '',
       background: '',
       banner: '',
@@ -53,9 +51,6 @@ function defaultData() {
       mail: defaultMail(),
       // Global shortcut for the quick entry window (Electron accelerator).
       quickKey: 'Ctrl+Alt+Space',
-      // Steam profile (SteamID64) for OpenDota and the wishlist import; daily wishlist sync is optional.
-      steamId: '',
-      steamWishlistSync: false,
       // When the weekly review notification comes on Sundays.
       reviewAt: '19:00',
       // Lock after this many idle minutes when a PIN is set.
@@ -75,11 +70,6 @@ function defaultData() {
     contentPlan: [],
     ads: [],
     career: { applications: [], docs: defaultDocs(), weeklyGoal: 5 },
-    projects: [],
-    wishlist: [],
-    ranks: { dota: { goal: null, entries: [] }, faceit: { goal: null, entries: [] }, deadlock: { goal: null, entries: [] } },
-    clips: [],
-    chat: [],
     // Background scheduler: task id → last run (ms).
     sync: {},
     // Notification journal: id → date it was last shown (one per day).
@@ -96,15 +86,10 @@ function defaultData() {
     bills: [],
     // Saved job searches, «not interested» refnr and the last daily check.
     jobs: defaultJobs(),
-    // OpenDota cache: profile and rank, win/loss for 30 days, last 20 matches, hero names.
-    // Project timer { projectId, startedAt } (survives a restart) and the project it ran last.
-    timer: null,
-    timerLast: '',
-    // Saved weekly reviews { week: Monday, summary, grok }, the newest 52.
+    // Saved weekly reviews { week: Monday, summary }, the newest 52.
     weeklyReviews: [],
     // The newest release seen by the daily update check: { version, url, checkedAt }.
     update: null,
-    dota: { profile: null, wl: null, matches: [], heroes: {}, fetchedAt: 0, error: '' },
   };
 }
 
@@ -113,7 +98,7 @@ function defaultJobs() {
 }
 
 function defaultMail() {
-  return { enabled: false, address: '', interval: 15, grok: false };
+  return { enabled: false, address: '', interval: 15 };
 }
 
 function defaultMono() {
@@ -141,6 +126,11 @@ function normalize(raw) {
   settings.homeLayout = { order: ids(layout.order), hidden: ids(layout.hidden) };
   settings.sidebarCollapsed = settings.sidebarCollapsed === true;
   settings.mail = { ...defaultMail(), ...obj(raw.settings?.mail) };
+  // v5 dropped Grok, games and projects.
+  for (const k of ['grokModel', 'grokMode', 'steamId', 'steamWishlistSync']) delete settings[k];
+  delete settings.mail.grok;
+  delete settings.notify.steam;
+  delete settings.notify.timer;
   if (![5, 15, 30, 60].includes(settings.mail.interval)) settings.mail.interval = 15;
   // v1 kept a single channel in `channel`.
   let channels = arr(raw.channels);
@@ -169,24 +159,14 @@ function normalize(raw) {
       applications: arr(raw.career?.applications),
       docs: Array.isArray(raw.career?.docs) ? raw.career.docs : d.career.docs,
     },
-    projects: arr(raw.projects),
-    wishlist: arr(raw.wishlist),
-    ranks: Object.fromEntries(
-      Object.entries(d.ranks).map(([k, v]) => [k, { goal: raw.ranks?.[k]?.goal ?? v.goal, entries: arr(raw.ranks?.[k]?.entries) }]),
-    ),
-    clips: arr(raw.clips),
-    chat: arr(raw.chat),
     sync: obj(raw.sync),
     notified: obj(raw.notified),
     rules: arr(raw.rules),
     inbox: arr(raw.inbox),
     mailRules: arr(raw.mailRules),
     bills: arr(raw.bills),
-    timer: raw.timer && typeof raw.timer === 'object' && raw.timer.projectId && Number(raw.timer.startedAt) > 0 ? { projectId: String(raw.timer.projectId), startedAt: Number(raw.timer.startedAt) } : null,
-    timerLast: typeof raw.timerLast === 'string' ? raw.timerLast : '',
     weeklyReviews: arr(raw.weeklyReviews).slice(-52),
     update: raw.update && typeof raw.update === 'object' ? raw.update : null,
-    dota: { profile: null, wl: null, matches: [], heroes: {}, fetchedAt: 0, error: '', ...obj(raw.dota), matches: arr(raw.dota?.matches), heroes: obj(raw.dota?.heroes) },
     jobs: { ...defaultJobs(), ...obj(raw.jobs), searches: arr(raw.jobs?.searches), ignored: arr(raw.jobs?.ignored) },
     mono: { ...defaultMono(), ...obj(raw.mono), accounts: arr(raw.mono?.accounts), jars: arr(raw.mono?.jars), last: obj(raw.mono?.last) },
   };
@@ -219,6 +199,10 @@ function createStore(dir) {
       } catch {
         // a failed daily copy must never block saving
       }
+      // The first v5 save keeps the v4 file once: it still holds projects, games and Grok chats removed in v5.
+      const old = fs.existsSync(file) && read(file);
+      const keep = path.join(dir, 'data-v4-before-cleanup.json');
+      if (old && Number(old.version) < 5 && !fs.existsSync(keep)) fs.copyFileSync(file, keep);
       if (fs.existsSync(file)) fs.copyFileSync(file, backup);
       const tmp = `${file}.tmp`;
       fs.writeFileSync(tmp, json, 'utf8');

@@ -1,10 +1,9 @@
-// Settings: language, Grok key and model, appearance, tray and autostart, notifications, data folder and backups.
+// Settings: language, appearance, tray and autostart, notifications, data folder and backups.
 import { state, update } from '../state.js';
 import { h, card, toast, icon, uid } from '../ui.js';
 import { t, LANGS, num } from '../i18n.js';
 import { setTheme, setLanguage, applyMedia } from '../app.js';
 import { dateTime, prettyDate } from '../dates.js';
-import { resetGrokKeyCache } from './grok.js';
 import { convert } from '../planner-calc.js';
 import { CURRENCY } from '../mono-import.js';
 import { accountName } from '../labels.js';
@@ -12,15 +11,12 @@ import { checkMono, syncMono, isSyncing, monoErrorText } from '../account-sync.j
 import { monoLabel } from './accounts.js';
 import { checkMail, isMailChecking, mailRules, mailErrorText, scheduleMail } from '../mail-sync.js';
 import { DEFAULT_MAIL_RULES } from '../mail-parse.js';
-import { resolveSteamProfile, syncDota } from '../games-sync.js';
 import { pinIsSet, setPinState } from '../lock.js';
 import { isNewer } from '../update-calc.js';
 import { catLabel } from '../labels.js';
 import { categories } from './finance.js';
 import { formModal } from '../modal.js';
 
-let models = null;
-let keySet = null;
 let backups = null;
 let monoSet = null;
 let imapSet = null;
@@ -256,35 +252,6 @@ function mailRuleModal(rule) {
   );
 }
 
-/** Steam profile for OpenDota (Dota medal and matches) and the wishlist import. */
-function gamesCard() {
-  const s = state.data.settings;
-  const input = h('input', { class: 'input', value: s.steamId, placeholder: t('steam.profilePh'), style: { width: '300px' } });
-  const save = async () => {
-    const v = input.value.trim();
-    if (!v) return update((d) => (d.settings.steamId = ''));
-    const res = await resolveSteamProfile(v);
-    if (!res.ok) return toast(t('steam.profileBad'));
-    update((d) => (d.settings.steamId = res.id64));
-    toast(t('steam.profileSaved'));
-    syncDota({ silent: false });
-  };
-  input.addEventListener('keydown', (e) => e.key === 'Enter' && save());
-  const c = card(
-    t('steam.title'),
-    null,
-    h(
-      'div',
-      { class: 'list' },
-      settingRow(t('steam.profile'), s.steamId ? t('steam.profileId', { id: s.steamId }) : t('steam.profileHint'), h('div', { class: 'row' }, input, h('button', { class: 'btn primary', onclick: save }, t('common.save')))),
-      settingRow(t('steam.wishlistSync'), t('steam.wishlistSyncHint'), onOff(s.steamWishlistSync, (v) => update((d) => (d.settings.steamWishlistSync = v)))),
-    ),
-    h('p', { class: 'meta', style: { margin: '8px 4px 0' } }, t('dota.exposeHint')),
-  );
-  c.dataset.section = 'games';
-  return c;
-}
-
 function mailCard() {
   if (imapSet === null) {
     imapSet = false;
@@ -355,11 +322,6 @@ function mailCard() {
         h('button', { class: 'btn', disabled: !imapSet || !m.address || isMailChecking(), onclick: () => checkMail({ silent: false }) }, isMailChecking() ? t('sync.running') : t('mail.checkNow')),
       ),
       settingRow(
-        t('mail.grok'),
-        state.data.settings.grokMode === 'api' ? t('mail.grokHint') : t('mail.grokNeedsApi'),
-        onOff(m.grok && state.data.settings.grokMode === 'api', (v) => state.data.settings.grokMode === 'api' && setMail({ grok: v })),
-      ),
-      settingRow(
         t('mail.rules.title'),
         t('mail.rules.hint', { n: rules.length }),
         h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => ((rulesOpen = !rulesOpen), update(() => {})) }, rulesOpen ? t('common.collapse') : t('mail.rules.show'))),
@@ -426,9 +388,7 @@ function notificationsCard() {
       type('bills'),
       type('alerts'),
       type('contracts'),
-      type('steam'),
       type('jobs'),
-      type('timer'),
       type('review'),
       type('update'),
       n.review && settingRow(t('settings.notify.reviewAt'), null, timeInput(state.data.settings.reviewAt, (v) => update((d) => (d.settings.reviewAt = v)))),
@@ -546,84 +506,6 @@ function updateBanner() {
 
 export function settingsView() {
   const s = state.data.settings;
-  if (keySet === null) {
-    window.api.grok.hasKey().then((v) => {
-      keySet = v;
-      update(() => {});
-    });
-  }
-
-  const keyInput = h('input', { class: 'input', type: 'password', placeholder: keySet ? t('settings.keyReplacePh') : 'xai-…', style: { width: '320px' } });
-  const modelInput = h('input', {
-    class: 'input',
-    value: s.grokModel,
-    list: 'grok-models',
-    style: { width: '220px' },
-    onchange: (e) => update((d) => (d.settings.grokModel = e.target.value.trim() || 'grok-4'), { silent: true }),
-  });
-
-  const keyControls = () =>
-    h(
-      'div',
-      { class: 'row' },
-      keyInput,
-      h(
-        'button',
-        {
-          class: 'btn primary',
-          onclick: async () => {
-            if (!keyInput.value.trim()) return;
-            keySet = await window.api.grok.setKey(keyInput.value.trim());
-            resetGrokKeyCache();
-            models = null;
-            toast(t('settings.keySaved'));
-            update(() => {});
-          },
-        },
-        t('common.save'),
-      ),
-      keySet &&
-        h(
-          'button',
-          {
-            class: 'btn ghost',
-            onclick: async () => {
-              keySet = await window.api.grok.setKey('');
-              resetGrokKeyCache();
-              toast(t('settings.keyRemoved'));
-              update(() => {});
-            },
-          },
-          t('common.delete'),
-        ),
-    );
-  const modelRow = () =>
-    settingRow(
-      t('settings.model'),
-      models ? t('settings.modelsCount', { n: models.length }) : t('settings.modelHint'),
-      h(
-        'div',
-        { class: 'row' },
-        modelInput,
-        h('datalist', { id: 'grok-models' }, (models || []).map((m) => h('option', { value: m }))),
-        h(
-          'button',
-          {
-            class: 'btn',
-            disabled: !keySet,
-            onclick: async () => {
-              const res = await window.api.grok.models();
-              if (!res.ok) return toast(res.code === 'bad_key' ? t('settings.keyBad') : t('settings.failed', { reason: res.message || res.code }));
-              models = res.models;
-              toast(t('settings.modelsLoaded', { n: models.length }));
-              update(() => {});
-            },
-          },
-          t('settings.loadModels'),
-        ),
-      ),
-    );
-
   return h(
     'div',
     { class: 'page', style: { maxWidth: '820px' } },
@@ -650,50 +532,6 @@ export function settingsView() {
           settingRow(t('settings.closeToTray'), t('settings.closeToTrayHint'), onOff(s.closeToTray, (v) => update((d) => (d.settings.closeToTray = v)))),
           settingRow(t('settings.autoStart'), t('settings.autoStartHint'), onOff(s.autoStart, (v) => update((d) => (d.settings.autoStart = v)))),
           settingRow(t('quick.key'), quickStatus && !quickStatus.ok ? `⚠ ${t('quick.keyBusy', { key: s.quickKey })}` : t('quick.keyHint'), quickKeyControl(s)),
-        ),
-      ),
-      card(
-        'Grok (xAI)',
-        null,
-        h(
-          'div',
-          { class: 'list' },
-          settingRow(
-            t('settings.grokMode'),
-            t('settings.grokModeHint'),
-            seg(
-              [
-                ['web', t('settings.grokWeb')],
-                ['browser', t('grok.mode.browser')],
-                ['api', t('grok.mode.api')],
-              ],
-              s.grokMode,
-              (v) => update((d) => (d.settings.grokMode = v)),
-            ),
-          ),
-          s.grokMode === 'api' &&
-            settingRow(
-              t('settings.apiKey'),
-              h('span', {}, keySet ? t('settings.keyStored') : t('settings.keyNone'), t('settings.keyGet'), h('a', { href: 'https://console.x.ai', target: '_blank', style: { color: 'inherit' } }, 'console.x.ai'), ' → API Keys.'),
-              keyControls(),
-            ),
-          s.grokMode === 'api' && modelRow(),
-          s.grokMode === 'web' &&
-            settingRow(
-              t('settings.grokAccount'),
-              t('settings.grokAccountHint'),
-              h(
-                'button',
-                {
-                  class: 'btn',
-                  onclick: async () => {
-                    await window.api.grokWeb.logout();
-                    toast(t('grok.loggedOut'));
-                  },
-                },
-                t('settings.grokLogout'),
-              ),
-            ),
         ),
       ),
       card(
@@ -787,7 +625,6 @@ export function settingsView() {
       securityCard(),
       monoCard(),
       mailCard(),
-      gamesCard(),
       notificationsCard(),
       card(t('settings.data'), null, h('div', { class: 'list' }, settingRow(t('settings.whereStored'), t('settings.whereStoredHint'), h('button', { class: 'btn', onclick: () => window.api.openDataDir() }, t('settings.openFolder'))))),
       backupsCard(),

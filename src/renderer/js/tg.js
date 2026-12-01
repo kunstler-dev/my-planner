@@ -133,35 +133,3 @@ export function addSnapshot(snapshots, date, subscribers) {
   const rest = snapshots.filter((s) => s.date !== date);
   return [...rest, { date, subscribers }].sort((a, b) => a.date.localeCompare(b.date));
 }
-
-/** Short text summary of the channel for Grok, in the interface language. */
-export function summaryForAI(channel, todayStr, now = Date.now()) {
-  const posts = postList(channel);
-  const w7 = windowStats(posts, 7, now);
-  const w30 = windowStats(posts, 30, now);
-  const subs = channel.snapshots.at(-1)?.subscribers || 0;
-  const d30 = subscriberDelta(channel.snapshots, 30, todayStr);
-  const tm = timing(posts.slice(0, 100));
-  const days = weekdays();
-  const top = [...posts]
-    .slice(0, 100)
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 5);
-  const recent = posts.slice(0, 15);
-  const line = (p) =>
-    `- ${p.date.slice(0, 16).replace('T', ' ')} | ${t('ai.ch.views', { n: p.views })} | ${t('ai.ch.reactions', { n: p.reactions })} | ${p.media || t('ai.ch.text')} | ${p.text.replace(/\s+/g, ' ').slice(0, 140) || t('ai.ch.noText')}`;
-  return [
-    t('ai.ch.channel', { title: channel.title, username: channel.username }),
-    t('ai.ch.subs', { n: subs }) + (d30 ? t('ai.ch.subsChange', { from: d30.from, delta: `${d30.delta >= 0 ? '+' : ''}${d30.delta}` }) : ''),
-    t('ai.ch.week', { count: w7.count, views: Math.round(w7.avgViews), reactions: w7.avgReactions.toFixed(1) }),
-    t('ai.ch.month', { count: w30.count, views: Math.round(w30.avgViews), err: subs ? ((w30.avgViews / subs) * 100).toFixed(1) : '—' }),
-    t('ai.ch.byDay', { list: tm.weekdays.map((d, i) => `${days[i]} ${Math.round(d.avg)} (${d.n})`).join(', ') }),
-    t('ai.ch.bySlot', { list: tm.slots.map((s) => `${s.from}–${s.from + 3} ${Math.round(s.avg)} (${s.n})`).join(', ') }),
-    '',
-    t('ai.ch.top'),
-    ...top.map(line),
-    '',
-    t('ai.ch.recent'),
-    ...recent.map(line),
-  ].join('\n');
-}

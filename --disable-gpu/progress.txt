@@ -1,0 +1,20 @@
+window created
+page loaded
+[page] warning [.WebGL-0x29c401875c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[page] warning [.WebGL-0x29c401875c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[page] warning [.WebGL-0x29c401875c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[page] warning [.WebGL-0x29c401875c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+start
+timeout waiting for document.querySelectorAll('main .stat-value').length > 0 && !document.querySelector('main form input') | main: Telegram-каналы
+Подключить канал
+
+Данные берутся с публичной страницы канала t.me/ /…: подписчики, просмотры и реакции последних постов. Бот и ключи не нужны. Динамика подписчиков копится с этого момента: при каждом обновлении сохраняется значение за день.
+
+Подключить | toast: Канал не найден или закрыт. Аналитика работает только для публичных каналов с @username.
+channel added scripts/screenshots.js
+shot home-light
+shot home-edit-light
+shot home-collapsed-light
+shot finance-light
+shot finance-budgets-light
+shot finance-recurring-light

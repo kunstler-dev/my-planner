@@ -75,13 +75,6 @@ export function entryModal(entry) {
   const category = h('input', { class: 'input', list: listId, value: catLabel(draft.category), placeholder: t('finance.categoryPh') });
   const date = h('input', { class: 'input', type: 'date', required: true, value: draft.date });
   const note = h('input', { class: 'input', value: draft.note, placeholder: t('common.optional') });
-  const projects = state.data.projects;
-  const project = h(
-    'select',
-    { class: 'input' },
-    h('option', { value: '' }, t('finance.noProject')),
-    projects.map((p) => h('option', { value: p.id, selected: p.id === draft.projectId ? 'selected' : null }, p.name)),
-  );
 
   const body = h(
     'div',
@@ -90,7 +83,6 @@ export function entryModal(entry) {
     h('div', { class: 'grid cols-2', style: { gap: '12px' } }, h('label', { class: 'field' }, t('common.amount'), amount), h('label', { class: 'field' }, t('common.date'), date)),
     h('label', { class: 'field' }, t('common.category'), category, datalist),
     h('label', { class: 'field' }, t('common.comment'), note),
-    projects.length > 0 && h('label', { class: 'field' }, t('finance.project'), project),
   );
 
   const modal = openModal(isNew ? t('finance.newEntry') : t('finance.entry'), body, {
@@ -102,7 +94,6 @@ export function entryModal(entry) {
       }
       const rec = {
         ...entry,
-        projectId: project.value || undefined,
         id: draft.id || uid(),
         type: draft.type,
         amount: value,

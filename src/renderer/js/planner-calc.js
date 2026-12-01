@@ -1,4 +1,4 @@
-// Pure calculations for accounts, recurring payments, budgets, goals, habits, career, ads and projects
+// Pure calculations for accounts, recurring payments, budgets, goals, habits, career and ads
 // (unit-tested). Dates are local 'YYYY-MM-DD' strings.
 
 const DAY = 86400000;
@@ -183,25 +183,6 @@ export function adStats(ads) {
     income: sells.reduce((s, a) => s + (Number(a.price) || 0), 0),
     buys: buys.length,
     sells: sells.length,
-  };
-}
-
-// ---- projects ----
-
-export function projectStats(project, finance) {
-  const linked = finance.filter((e) => e.projectId === project.id);
-  const income = linked.filter((e) => e.type === 'income').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const expense = linked.filter((e) => e.type === 'expense').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const hours = (project.hours || []).reduce((s, h) => s + (Number(h.hours) || 0), 0);
-  const ms = project.milestones || [];
-  return {
-    income,
-    expense,
-    profit: income - expense,
-    hours,
-    perHour: hours ? (income - expense) / hours : null,
-    milestonesDone: ms.filter((m) => m.done).length,
-    milestones: ms.length,
   };
 }
 

@@ -1,7 +1,6 @@
 // Money extras (pure, unit-tested): contract cancellation deadlines (Kündigungsfrist), the cash runway in months,
-// «safe to spend today» and whether a discounted wishlist game fits the «Games» budget.
-import { convert, netWorth, goalPlan, nextOccurrence } from './planner-calc.js';
-import { CAT } from './finance-calc.js';
+// «safe to spend today».
+import { netWorth, goalPlan, nextOccurrence } from './planner-calc.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -115,19 +114,3 @@ export function safeToSpend(data, today) {
   return { perDay: round2(Math.max(0, left / days)), total: round2(total), recurring: round2(recurring), bills: round2(bills), goals: round2(goals), days, until };
 }
 
-/**
- * A wishlist game at its target price against what's left of this month's «Games» budget (in the main currency).
- * Returns { fits, after, short, left, price } or null when there is no «Games» budget.
- */
-export function gameBudgetFit(data, item, today) {
-  const limit = Number(data.budgets?.[CAT.games]) || 0;
-  if (!limit || item.price == null) return null;
-  const main = data.settings.currency;
-  const month = today.slice(0, 7);
-  const spent = (data.finance || []).filter((e) => e.type === 'expense' && e.category === CAT.games && e.date?.startsWith(month)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const left = round2(limit - spent);
-  const price = round2(convert(item.price, item.currency || '₴', main, data.rates));
-  return { fits: price <= left, after: round2(left - price), short: round2(price - left), left, price };
-}
-
-export const atTarget = (i) => i.price != null && i.target > 0 && i.price <= i.target;

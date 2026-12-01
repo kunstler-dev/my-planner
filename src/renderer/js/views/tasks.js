@@ -29,7 +29,7 @@ function addTaskForm() {
   );
 }
 
-const RULES = ['', 'apply', 'spend', 'noSpend', 'tasks', 'project'];
+const RULES = ['', 'apply', 'spend', 'noSpend', 'tasks'];
 
 function habitModal(hb) {
   const isNew = !hb;
@@ -42,13 +42,11 @@ function habitModal(hb) {
       { key: 'kind', label: t('habit.auto'), type: 'select', options: RULES.map((k) => [k, t(`habit.rule.${k || 'none'}`)]) },
       { key: 'category', label: t('habit.category'), type: 'select', options: categories('expense').map((c) => [c, catLabel(c)]), half: true },
       { key: 'n', label: t('habit.tasksN'), type: 'number', half: true },
-      { key: 'minutes', label: t('habit.minutes'), type: 'number', half: true },
-      { key: 'projectId', label: t('habit.project'), type: 'select', options: [['', t('habit.anyProject')], ...state.data.projects.map((p) => [p.id, p.name])], half: true },
     ],
-    { title: '', kind: a.kind || '', category: a.category || categories('expense')[0], n: a.n || 3, minutes: a.minutes || 60, projectId: a.projectId || '', ...hb },
+    { title: '', kind: a.kind || '', category: a.category || categories('expense')[0], n: a.n || 3, ...hb },
     {
       onSave: (v) => {
-        const auto = v.kind ? { kind: v.kind, ...(v.kind === 'noSpend' ? { category: v.category } : {}), ...(v.kind === 'tasks' ? { n: Math.max(1, Math.round(v.n || 1)) } : {}), ...(v.kind === 'project' ? { minutes: Math.max(1, Math.round(v.minutes || 1)), projectId: v.projectId || '' } : {}) } : undefined;
+        const auto = v.kind ? { kind: v.kind, ...(v.kind === 'noSpend' ? { category: v.category } : {}), ...(v.kind === 'tasks' ? { n: Math.max(1, Math.round(v.n || 1)) } : {}) } : undefined;
         update((d) => {
           if (isNew) d.habits.push({ id: uid(), title: v.title, days: [], auto, createdAt: today() });
           else Object.assign(d.habits.find((x) => x.id === hb.id), { title: v.title, auto });

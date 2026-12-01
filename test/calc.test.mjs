@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { totals, byCategory, monthlySeries, dailyAverage, toCSV } from '../src/renderer/js/finance-calc.js';
 import { parseCount, parseChannelPage, windowStats, subscriberDelta, addSnapshot, mergePosts } from '../src/renderer/js/tg.js';
-import { markdown } from '../src/renderer/js/markdown.js';
 
 const E = [
   { id: '1', type: 'income', amount: 1000, category: 'Зарплата', date: '2026-10-01', note: '' },
@@ -99,23 +98,21 @@ test('channel stats', () => {
   assert.equal(stored[1].views, 5);
 });
 
-test('markdown escapes HTML', () => {
-  const html = markdown('**жирный** <script>x</script>\n- a\n- b\n\n```\n<b>\n```');
-  assert.match(html, /<b>жирный<\/b> &lt;script&gt;/);
-  assert.match(html, /<ul><li>a<\/li><li>b<\/li><\/ul>/);
-  assert.match(html, /<pre><code>&lt;b&gt;<\/code><\/pre>/);
-});
-
-test('store migrates old data: one channel → channels, rubles → euro, games dropped', async () => {
+test('store migrates old data: one channel → channels, rubles → euro; games, projects and Grok dropped', async () => {
   const { createRequire } = await import('node:module');
   const { normalize } = createRequire(import.meta.url)('../src/main/store.js');
   const d = normalize({
     settings: { currency: '₽', channel: 'mych' },
     channel: { title: 'Мой', username: 'mych', snapshots: [{ date: '2026-10-01', subscribers: 5 }], posts: {}, fetchedAt: 1 },
     games: { steamId: '1' },
+    projects: [{ id: 'p1', name: 'Planner' }],
+    wishlist: [{ id: 570, name: 'Dota 2' }],
+    ranks: { dota: { entries: [] } },
+    timer: { projectId: 'p1', startedAt: 1 },
+    chat: [{ role: 'user', content: 'hi' }],
   });
   assert.equal(d.settings.currency, '€');
-  assert.equal(d.settings.grokMode, 'web');
+  assert.equal(d.version, 5);
   assert.deepEqual(
     d.channels.map((c) => c.username),
     ['mych'],
@@ -123,5 +120,7 @@ test('store migrates old data: one channel → channels, rubles → euro, games 
   assert.equal(d.settings.activeChannel, 'mych');
   assert.equal('channel' in d, false);
   assert.equal('games' in d, false);
-  assert.equal(normalize({ settings: { currency: '₴', grokMode: 'api' } }).settings.grokMode, 'api');
+  for (const k of ['projects', 'wishlist', 'ranks', 'clips', 'timer', 'chat', 'dota']) assert.equal(k in d, false, k);
+  const s = normalize({ settings: { grokMode: 'api', steamId: '1', mail: { grok: true }, notify: { steam: true, timer: true } } }).settings;
+  assert.deepEqual(['grokMode' in s, 'steamId' in s, 'grok' in s.mail, 'steam' in s.notify, 'timer' in s.notify], [false, false, false, false, false]);
 });

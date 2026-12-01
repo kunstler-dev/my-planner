@@ -1,17 +1,15 @@
-// Electron main process: window, tray, data store with daily backups, named secrets, Windows notifications, Grok
-// (API streaming and the grok.com webview), Telegram page fetch, Steam prices, the user's background/banner media,
-// file export.
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell, session, protocol, net, Tray, Menu, Notification, globalShortcut } = require('electron');
+// Electron main process: window, tray, data store with daily backups, named secrets, Windows notifications,
+// Telegram page fetch, Gmail, Monobank, Trust Wallet, the user's background/banner media, file export.
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell, protocol, net, Tray, Menu, Notification, globalShortcut } = require('electron');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const path = require('path');
 const { createStore } = require('./store');
 const { createSecrets } = require('./secrets');
-const { streamChat, listModels } = require('./grok');
 const { validAddress, walletBalances } = require('./wallet');
 const { createMono } = require('./mono');
 const { createPin } = require('./pin');
-const { fetchMail, grokMailMessages, validEmail, validDomain } = require('./mail');
+const { fetchMail, validEmail, validDomain } = require('./mail');
 
 if (process.env.PLANNER_DATA_DIR) app.setPath('userData', process.env.PLANNER_DATA_DIR);
 // Keeps WebGL (pet corner) working on machines without a usable GPU.
@@ -27,20 +25,14 @@ const MEDIA_TYPES = {
   banner: ['mp4', 'webm', 'gif', 'png', 'jpg', 'jpeg', 'webp'],
 };
 const mediaDir = () => path.join(app.getPath('userData'), 'media');
-const STEAM = 'https://store.steampowered.com/api';
-// Ukrainian Steam store (prices in hryvnia), the user's account region.
-const STEAM_CC = 'ua';
 
 let win;
 let quickWin = null;
 let quickKey = null;
-// The project timer as the page reports it: { title, elapsed } while running, { lastTitle } when stopped.
-let timer = null;
 let tray = null;
 let store;
 let secrets;
 let quitting = false;
-const chats = new Map();
 // Interface strings for the tray menu and system dialogs; sent by the renderer in the chosen language.
 let strings = {};
 const str = (key, fallback = '') => (typeof strings[key] === 'string' && strings[key]) || fallback;
@@ -49,65 +41,6 @@ const startHidden = process.argv.includes('--hidden');
 // Notifications are kept referenced until closed, otherwise their click handler may be collected.
 const shown = new Set();
 
-// grok.com with the user's own subscription: a sandboxed <webview> with its own persistent session.
-const GROK_PARTITION = 'persist:grok';
-const GROK_URL = 'https://grok.com/';
-const GROK_HOSTS = [/(^|\.)grok\.com$/, /(^|\.)x\.ai$/, /(^|\.)x\.com$/, /(^|\.)twitter\.com$/, /(^|\.)twimg\.com$/];
-const AUTH_HOSTS = [
-  /^accounts\.google\.com$/,
-  /(^|\.)googleusercontent\.com$/,
-  /^appleid\.apple\.com$/,
-  /(^|\.)cloudflare\.com$/,
-  /^github\.com$/,
-  /(^|\.)githubassets\.com$/,
-  /(^|\.)githubusercontent\.com$/,
-];
-
-function hostMatches(url, list) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && list.some((re) => re.test(u.hostname));
-  } catch {
-    return false;
-  }
-}
-const isGrokUrl = (url) => hostMatches(url, GROK_HOSTS);
-const isGrokOrAuthUrl = (url) => isGrokUrl(url) || hostMatches(url, AUTH_HOSTS);
-
-app.on('web-contents-created', (_e, contents) => {
-  // Only the grok.com webview may be attached, never with node access or a preload.
-  contents.on('will-attach-webview', (event, webPreferences, params) => {
-    delete webPreferences.preload;
-    webPreferences.nodeIntegration = false;
-    webPreferences.contextIsolation = true;
-    webPreferences.sandbox = true;
-    if (params.partition !== GROK_PARTITION || !isGrokUrl(params.src)) event.preventDefault();
-  });
-  if (contents.getType() !== 'webview') return;
-  contents.setWindowOpenHandler(({ url }) => {
-    // Sign-in popups (X / Google / Apple) open as small windows sharing the grok.com session.
-    if (isGrokOrAuthUrl(url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 520,
-          height: 720,
-          parent: win,
-          autoHideMenuBar: true,
-          webPreferences: { partition: GROK_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
-        },
-      };
-    }
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  contents.on('will-navigate', (event, url) => {
-    if (!isGrokOrAuthUrl(url)) {
-      event.preventDefault();
-      if (/^https?:\/\//.test(url)) shell.openExternal(url);
-    }
-  });
-});
 
 function createWindow() {
   const data = store.load();
@@ -127,7 +60,6 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      webviewTag: true,
       // Timers of a window hidden in the tray must keep running (background checks, notifications).
       backgroundThrottling: false,
     },
@@ -210,11 +142,6 @@ function buildTray() {
     { label: str('main.tray.open', 'Planner'), click: showWindow },
     { type: 'separator' },
     { label: str('main.tray.quick', 'Quick'), click: openQuick },
-    ...(timer?.title
-      ? [{ label: `${str('main.tray.timerStop', 'Stop')}: ${timer.title} (${timer.elapsed})`, click: () => command({ cmd: 'timer-stop' }) }]
-      : timer?.lastTitle
-        ? [{ label: `${str('main.tray.timerStart', 'Start')}: ${timer.lastTitle}`, click: () => command({ cmd: 'timer-start' }) }]
-        : []),
     { label: str('main.tray.expense', '+'), click: () => command({ cmd: 'expense' }) },
     { label: str('main.tray.income', '+'), click: () => command({ cmd: 'income' }) },
     { type: 'separator' },
@@ -230,7 +157,7 @@ function buildTray() {
     tray = new Tray(path.join(__dirname, '../renderer/assets/icon.png'));
     tray.on('click', showWindow);
   }
-  tray.setToolTip(timer?.title ? `Planner · ${timer.title} ${timer.elapsed}` : 'Planner');
+  tray.setToolTip('Planner');
   tray.setContextMenu(menu);
 }
 
@@ -244,7 +171,7 @@ function applyAutoStart(on) {
   app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args: ['--hidden'] });
 }
 
-const NOTIFY_VIEWS = ['home', 'finance', 'accounts', 'career', 'projects', 'channel', 'tasks', 'notes', 'games', 'grok', 'settings', 'inbox'];
+const NOTIFY_VIEWS = ['home', 'finance', 'accounts', 'career', 'channel', 'tasks', 'notes', 'review', 'settings', 'inbox'];
 const clip = (v, max) => String(v ?? '').slice(0, max);
 
 app.on('second-instance', showWindow);
@@ -257,6 +184,8 @@ app.whenReady().then(() => {
   const dir = app.getPath('userData');
   store = createStore(dir);
   secrets = createSecrets(dir);
+  // Grok was removed in v2: the stored xAI key (secret.bin) is deleted instead of being left on disk.
+  if (secrets.has('xai')) secrets.set('xai', '');
 
   protocol.handle('planner-media', (req) => {
     const name = path.basename(decodeURIComponent(new URL(req.url).pathname));
@@ -290,83 +219,6 @@ app.whenReady().then(() => {
   /** Finds a stored media file left from before (e.g. copied in by hand) so settings can pick it up. */
   ipcMain.handle('media:list', () => (fs.existsSync(mediaDir()) ? fs.readdirSync(mediaDir()) : []));
 
-  // Steam store (Ukrainian region): search by name, one game with its name, and current prices; no key needed.
-  ipcMain.handle('steam:search', async (_e, term) => {
-    try {
-      const res = await fetch(`${STEAM}/storesearch/?term=${encodeURIComponent(String(term).slice(0, 80))}&l=russian&cc=${STEAM_CC}`);
-      if (!res.ok) return { ok: false, error: 'http' };
-      return { ok: true, items: (await res.json()).items || [] };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  ipcMain.handle('steam:app', async (_e, id) => {
-    const appId = Number(id);
-    if (!Number.isInteger(appId) || appId <= 0) return { ok: false, error: 'bad_id' };
-    try {
-      const res = await fetch(`${STEAM}/appdetails?appids=${appId}&cc=${STEAM_CC}&filters=basic,price_overview&l=russian`);
-      if (!res.ok) return { ok: false, error: 'http' };
-      const entry = (await res.json())[appId];
-      if (!entry?.success) return { ok: false, error: 'not_found' };
-      return { ok: true, name: entry.data.name, image: entry.data.capsule_image || entry.data.header_image || '', overview: entry.data.price_overview || null, free: !!entry.data.is_free };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  ipcMain.handle('steam:prices', async (_e, ids) => {
-    const list = (ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 100);
-    if (!list.length) return { ok: true, prices: {} };
-    try {
-      const res = await fetch(`${STEAM}/appdetails?appids=${list.join(',')}&cc=${STEAM_CC}&filters=price_overview`);
-      if (!res.ok) return { ok: false, error: 'http' };
-      return { ok: true, prices: await res.json() };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  // Steam profile: a custom URL name → SteamID64 through the public XML profile.
-  ipcMain.handle('steam:resolve', async (_e, vanity) => {
-    const name = String(vanity || '');
-    if (!/^[\w-]{2,64}$/.test(name)) return { ok: false, error: 'bad_name' };
-    try {
-      const res = await fetch(`https://steamcommunity.com/id/${name}/?xml=1`, { signal: AbortSignal.timeout(15000) });
-      const id = (await res.text()).match(/<steamID64>(\d{17})<\/steamID64>/)?.[1];
-      return id ? { ok: true, id64: id } : { ok: false, error: 'not_found' };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  // Public wishlist of a profile (it must be public in Steam).
-  ipcMain.handle('steam:wishlist', async (_e, id64) => {
-    if (!/^\d{17}$/.test(String(id64))) return { ok: false, error: 'bad_id' };
-    try {
-      const res = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${id64}`, { signal: AbortSignal.timeout(15000) });
-      if (!res.ok) return { ok: false, error: 'http' };
-      const items = (await res.json())?.response?.items;
-      if (!Array.isArray(items)) return { ok: false, error: 'private' };
-      return { ok: true, ids: items.map((x) => Number(x.appid)).filter((n) => n > 0).slice(0, 500) };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  // OpenDota (free tier, 60 requests a minute): only the endpoints the planner uses.
-  ipcMain.handle('opendota:get', async (_e, p) => {
-    const pathOk = typeof p === 'string' && /^\/(heroes|players\/\d{1,12}(\/wl\?date=30|\/recentMatches)?)$/.test(p);
-    if (!pathOk) return { ok: false, error: 'bad_path' };
-    try {
-      const res = await fetch(`https://api.opendota.com/api${p}`, { signal: AbortSignal.timeout(20000) });
-      if (res.status === 429) return { ok: false, error: 'rate' };
-      if (!res.ok) return { ok: false, error: 'http' };
-      return { ok: true, data: await res.json() };
-    } catch (err) {
-      return { ok: false, error: 'network', message: err.message };
-    }
-  });
-  ipcMain.handle('grokweb:logout', async () => {
-    await session.fromPartition(GROK_PARTITION).clearStorageData();
-    return true;
-  });
-  ipcMain.handle('grokweb:url', () => GROK_URL);
 
   ipcMain.handle('data:load', () => store.load());
   ipcMain.handle('data:save', (_e, data) => {
@@ -398,12 +250,6 @@ app.whenReady().then(() => {
     const clean = { type, amount: Math.round(amount * 100) / 100, date, category: String(entry?.category || '').slice(0, 60), note: String(entry?.note || '').slice(0, 200) };
     win?.webContents.send('app:command', { cmd: 'add-entry', entry: clean });
     quickWin?.hide();
-    return true;
-  });
-  ipcMain.handle('app:timer', (_e, info) => {
-    const s = (v) => String(v ?? '').slice(0, 80);
-    timer = info && typeof info === 'object' ? { title: info.title ? s(info.title) : '', elapsed: s(info.elapsed), lastTitle: info.lastTitle ? s(info.lastTitle) : '' } : null;
-    if (tray) buildTray();
     return true;
   });
   ipcMain.handle('quick:close', () => quickWin?.hide());
@@ -534,19 +380,6 @@ app.whenReady().then(() => {
       mailBusy = false;
     }
   });
-  // Unknown letters through Grok (only when the user turned it on and uses an API key).
-  ipcMain.handle('mail:grok', async (_e, q) => {
-    const key = secrets.get('xai');
-    if (!key) return { ok: false, error: 'no_key' };
-    const str = (v, n) => String(v ?? '').slice(0, n);
-    const categories = (Array.isArray(q?.categories) ? q.categories : []).map((c) => str(c, 60)).slice(0, 60);
-    try {
-      const text = await streamChat({ key, model: str(q?.model, 60) || 'grok-4', messages: grokMailMessages({ from: str(q?.from, 200), subject: str(q?.subject, 300), date: str(q?.date, 40), text: str(q?.text, 3000), categories }), onDelta: () => {} });
-      return { ok: true, text };
-    } catch (err) {
-      return { ok: false, error: err.code || 'http' };
-    }
-  });
   // Job search at the Bundesagentur für Arbeit (jobsuche API v6, public client id). Only the fields the planner
   // keeps are returned.
   ipcMain.handle('jobs:search', async (_e, q) => {
@@ -603,39 +436,13 @@ app.whenReady().then(() => {
 
   // The renderer may only ask whether a secret exists and replace it; values never leave the main process.
   // The PIN will get its own handler (stored as a hash), so it is not settable here.
-  const RENDERER_SECRETS = ['xai', 'mono', 'imap'];
+  const RENDERER_SECRETS = ['mono', 'imap'];
   ipcMain.handle('secret:has', (_e, name) => (RENDERER_SECRETS.includes(name) || name === 'pin' ? secrets.has(name) : false));
   ipcMain.handle('secret:set', (_e, name, value) => {
     if (!RENDERER_SECRETS.includes(name) || (value != null && typeof value !== 'string') || String(value ?? '').length > 4096) return false;
     secrets.set(name, value);
     return secrets.has(name);
   });
-  ipcMain.handle('grok:models', async () => {
-    try {
-      return { ok: true, models: await listModels(secrets.get('xai')) };
-    } catch (err) {
-      return { ok: false, code: err.code || 'http', message: err.message };
-    }
-  });
-  ipcMain.handle('grok:chat', async (e, { id, model, messages }) => {
-    const ctrl = new AbortController();
-    chats.set(id, ctrl);
-    try {
-      const text = await streamChat({
-        key: secrets.get('xai'),
-        model,
-        messages,
-        signal: ctrl.signal,
-        onDelta: (delta) => e.sender.send('grok:delta', { id, delta }),
-      });
-      return { ok: true, text };
-    } catch (err) {
-      return { ok: false, code: err.code || 'http', message: err.message };
-    } finally {
-      chats.delete(id);
-    }
-  });
-  ipcMain.handle('grok:abort', (_e, id) => chats.get(id)?.abort());
 
   createWindow();
   setQuickKey(store.load().settings.quickKey);

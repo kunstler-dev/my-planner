@@ -6,7 +6,6 @@ import { formModal } from '../modal.js';
 import { today, prettyDate, addDays } from '../dates.js';
 import { adStats } from '../planner-calc.js';
 import { CAT } from '../finance-calc.js';
-import { go } from '../app.js';
 
 const statuses = () => ['idea', 'planned', 'done'].map((k) => [k, t(`plan.status.${k}`)]);
 
@@ -38,10 +37,6 @@ function postModal(ch, p) {
   );
 }
 
-function writeWithGrok(ch, p) {
-  go('grok', { prompt: t('prompt.post', { title: ch.title, username: ch.username, topic: p.title, notes: p.note ? `${t('prompt.myNotes', { note: p.note })}\n` : '' }) });
-}
-
 function postRow(ch, p) {
   const overdue = p.status === 'planned' && p.date && p.date < today();
   return h(
@@ -67,7 +62,6 @@ function postRow(ch, p) {
       h('div', { class: 'title' }, p.title),
       h('div', { class: 'meta' }, [p.date ? `${overdue ? `${t('plan.overdue')} · ` : ''}${prettyDate(p.date)}` : t('plan.noDate'), p.note && p.note.slice(0, 60)].filter(Boolean).join(' · ')),
     ),
-    p.status !== 'done' && h('button', { class: 'btn ghost sm', title: t('plan.draftHint'), onclick: () => writeWithGrok(ch, p) }, icon('spark', 14), 'Grok'),
   );
 }
 

@@ -1,4 +1,4 @@
-// Data v4 migration, daily backups, named secrets and background notifications.
+// Data migration (v3 → v5), daily backups, named secrets and background notifications.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,16 +14,24 @@ const { fileName, NAMES } = require('../src/main/secrets.js');
 
 const v3 = JSON.parse(fs.readFileSync(new URL('./fixtures/data-v3.json', import.meta.url), 'utf8'));
 
-test('a version 3 file opens as version 4 without losing anything', () => {
+// v5 removed games, projects and Grok; everything else in a v3 file must come through unchanged.
+const REMOVED = ['projects', 'wishlist', 'ranks', 'clips', 'chat', 'timer', 'timerLast', 'dota'];
+const REMOVED_SETTINGS = ['grokModel', 'grokMode', 'steamId', 'steamWishlistSync'];
+
+test('a version 3 file opens as version 5 without losing anything that is still used', () => {
   assert.equal(v3.version, 3);
   const d = normalize(structuredClone(v3));
   assert.equal(d.version, VERSION);
-  assert.equal(VERSION, 4);
+  assert.equal(VERSION, 5);
   for (const key of Object.keys(v3)) {
     if (key === 'version' || key === 'settings') continue;
-    assert.deepEqual(d[key], v3[key], `section ${key} changed`);
+    if (REMOVED.includes(key)) assert.equal(key in d, false, `section ${key} is gone`);
+    else assert.deepEqual(d[key], v3[key], `section ${key} changed`);
   }
-  for (const [key, value] of Object.entries(v3.settings)) assert.deepEqual(d.settings[key], value, `setting ${key} changed`);
+  for (const [key, value] of Object.entries(v3.settings)) {
+    if (REMOVED_SETTINGS.includes(key)) assert.equal(key in d.settings, false, `setting ${key} is gone`);
+    else assert.deepEqual(d.settings[key], value, `setting ${key} changed`);
+  }
   // New v4 fields get their defaults.
   assert.equal(d.settings.lang, 'ru');
   assert.equal(d.settings.closeToTray, true);
@@ -98,6 +106,22 @@ test('store: the first save of a day copies data.json, restore keeps the current
     assert.equal(raw.notes[0].title, 'one');
     assert.ok(store.backups.list().some((b) => b.name.startsWith('data-before-restore-')));
     assert.equal(createBackups(dir).read('../data.json'), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('store: the first v5 save keeps the old v4 file once (projects, games, Grok)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planner-test-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ version: 4, projects: [{ id: 'p1', name: 'Planner' }], notes: [] }));
+    const store = createStore(dir);
+    assert.equal('projects' in store.load(), false);
+    store.save(store.load());
+    const keep = path.join(dir, 'data-v4-before-cleanup.json');
+    assert.equal(JSON.parse(fs.readFileSync(keep, 'utf8')).projects[0].name, 'Planner');
+    store.save({ notes: [{ id: 'n1', title: 'x' }] });
+    assert.equal(JSON.parse(fs.readFileSync(keep, 'utf8')).version, 4, 'written once, never replaced');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

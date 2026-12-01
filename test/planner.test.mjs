@@ -15,7 +15,6 @@ import {
   weekStart,
   careerStats,
   adStats,
-  projectStats,
 } from '../src/renderer/js/planner-calc.js';
 
 const rates = { '€': 1, '₴': 50, $: 1.25 };
@@ -148,11 +147,5 @@ test('career, ads and project stats', () => {
   assert.equal(a.costPerSub, 0.5);
   assert.equal(a.income, 40);
 
-  const p = projectStats({ id: 'p', hours: [{ hours: 10 }, { hours: 5 }], milestones: [{ done: true }, { done: false }] }, [
-    { projectId: 'p', type: 'income', amount: 200 },
-    { projectId: 'p', type: 'expense', amount: 50 },
-    { projectId: 'x', type: 'income', amount: 999 },
-  ]);
-  assert.deepEqual([p.profit, p.hours, p.perHour, p.milestonesDone], [150, 15, 10, 1]);
 });
 

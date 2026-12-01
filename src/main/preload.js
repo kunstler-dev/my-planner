@@ -1,8 +1,6 @@
 // The only bridge between the page and the main process.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const deltaListeners = new Set();
-ipcRenderer.on('grok:delta', (_e, msg) => deltaListeners.forEach((fn) => fn(msg)));
 const commandListeners = new Set();
 ipcRenderer.on('app:command', (_e, msg) => commandListeners.forEach((fn) => fn(msg)));
 
@@ -13,7 +11,6 @@ contextBridge.exposeInMainWorld('api', {
   openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
   setStrings: (dict) => ipcRenderer.invoke('app:strings', dict),
   notify: (msg) => ipcRenderer.invoke('app:notify', msg),
-  setTimer: (info) => ipcRenderer.invoke('app:timer', info),
   pin: {
     has: () => ipcRenderer.invoke('pin:has'),
     verify: (value) => ipcRenderer.invoke('pin:verify', value),
@@ -35,7 +32,6 @@ contextBridge.exposeInMainWorld('api', {
   },
   mail: {
     fetch: (query) => ipcRenderer.invoke('mail:fetch', query),
-    grok: (letter) => ipcRenderer.invoke('mail:grok', letter),
   },
   jobs: {
     search: (query) => ipcRenderer.invoke('jobs:search', query),
@@ -64,29 +60,5 @@ contextBridge.exposeInMainWorld('api', {
     choose: (kind) => ipcRenderer.invoke('media:choose', kind),
     remove: (kind) => ipcRenderer.invoke('media:remove', kind),
     list: () => ipcRenderer.invoke('media:list'),
-  },
-  steam: {
-    search: (term) => ipcRenderer.invoke('steam:search', term),
-    prices: (ids) => ipcRenderer.invoke('steam:prices', ids),
-    app: (id) => ipcRenderer.invoke('steam:app', id),
-    resolve: (vanity) => ipcRenderer.invoke('steam:resolve', vanity),
-    wishlist: (id64) => ipcRenderer.invoke('steam:wishlist', id64),
-  },
-  opendota: {
-    get: (p) => ipcRenderer.invoke('opendota:get', p),
-  },
-  grokWeb: {
-    logout: () => ipcRenderer.invoke('grokweb:logout'),
-  },
-  grok: {
-    hasKey: () => ipcRenderer.invoke('secret:has', 'xai'),
-    setKey: (key) => ipcRenderer.invoke('secret:set', 'xai', key),
-    models: () => ipcRenderer.invoke('grok:models'),
-    chat: (id, model, messages) => ipcRenderer.invoke('grok:chat', { id, model, messages }),
-    abort: (id) => ipcRenderer.invoke('grok:abort', id),
-    onDelta: (fn) => {
-      deltaListeners.add(fn);
-      return () => deltaListeners.delete(fn);
-    },
   },
 });

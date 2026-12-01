@@ -1,4 +1,4 @@
-// Ctrl+K: one window over everything — notes, tasks, operations, applications, projects, games, channels, the
+// Ctrl+K: one window over everything — notes, tasks, operations, applications, channels, the
 // inbox and commands. Arrows choose, Enter opens the section with the found item highlighted, Esc closes.
 import { state, update } from './state.js';
 import { h, icon, money } from './ui.js';
@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { catLabel } from './labels.js';
 import { buildIndex, search } from './search-index.js';
 
-const KIND_ICON = { note: 'note', task: 'list', entry: 'wallet', application: 'briefcase', project: 'rocket', game: 'gamepad', channel: 'send', inbox: 'inbox', cmd: 'right' };
+const KIND_ICON = { note: 'note', task: 'list', entry: 'wallet', application: 'briefcase', channel: 'send', inbox: 'inbox', cmd: 'right' };
 
 /** actions: { go(view, opts), expense(), income(), newNote(), toggleTheme(), views: [keys] } from app.js. */
 export function openSearch(actions) {

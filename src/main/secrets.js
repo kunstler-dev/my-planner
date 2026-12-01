@@ -1,4 +1,4 @@
-// Named secrets (xAI key, Monobank token, Gmail app password, PIN hash), each encrypted with Electron safeStorage
+// Named secrets (Monobank token, Gmail app password, PIN hash; «xai» only so the key of the removed Grok can be deleted), each encrypted with Electron safeStorage
 // (DPAPI on Windows) in its own file. Never stored in data.json; values never go to the renderer.
 const fs = require('fs');
 const path = require('path');

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { addMonths, periodEnd, noticeDeadline, cancelDeadline, runway, nextIncomeDate, safeToSpend, gameBudgetFit } from '../src/renderer/js/money-calc.js';
+import { addMonths, periodEnd, noticeDeadline, cancelDeadline, runway, nextIncomeDate, safeToSpend } from '../src/renderer/js/money-calc.js';
 import { parseQuick } from '../src/renderer/js/quick-parse.js';
 import { dueNotifications } from '../src/renderer/js/notify-calc.js';
 
@@ -84,19 +84,6 @@ test('next income and safe to spend today', () => {
   assert.equal(safeToSpend(data, '2026-10-29').perDay, 0, 'never below zero');
 });
 
-test('wishlist game against the «Games» budget', () => {
-  const data = normalize({
-    settings: { currency: '€' },
-    rates: { '€': 1, '₴': 50, $: 1.25 },
-    budgets: { Игры: 20 },
-    finance: [{ type: 'expense', amount: 5, category: 'Игры', date: '2026-10-02' }],
-  });
-  assert.deepEqual(gameBudgetFit(data, { price: 500, currency: '₴' }, '2026-10-29'), { fits: true, after: 5, short: -5, left: 15, price: 10 });
-  assert.equal(gameBudgetFit(data, { price: 1000, currency: '₴' }, '2026-10-29').short, 5);
-  data.budgets = {};
-  assert.equal(gameBudgetFit(data, { price: 1, currency: '₴' }, '2026-10-29'), null);
-});
-
 test('quick entry line → entry', () => {
   const today = '2026-10-29';
   assert.deepEqual(parseQuick('кофе 3.5', { today }), { type: 'expense', amount: 3.5, category: 'Еда', date: today, note: 'кофе' });
@@ -112,23 +99,15 @@ test('quick entry line → entry', () => {
   assert.equal(parseQuick('', { today }), null);
 });
 
-test('notifications: contract deadlines and wishlist games at the target price', () => {
+test('notifications: contract deadlines', () => {
   const data = normalize({
     settings: { currency: '€' },
     rates: { '€': 1, '₴': 50, $: 1.25 },
     budgets: { Игры: 20 },
     recurring: [{ id: 'c1', active: true, type: 'expense', title: 'Phone', amount: 20, day: 1, next: '2026-11-01', contract: { start: '2025-01-15', minMonths: 24, notice: { n: 3, unit: 'months' } } }],
-    wishlist: [
-      { id: 1, name: 'Game A', price: 500, currency: '₴', target: 600 },
-      { id: 2, name: 'Game B', price: 900, currency: '₴', target: 600 },
-    ],
   });
   const n = dueNotifications(data, new Date(2026, 8, 14, 10, 0));
   assert.ok(n.some((x) => x.id === 'contract:c1:2026-10-14:30' && x.params.n === 30));
-  const steam = n.filter((x) => x.type === 'steam');
-  assert.deepEqual(
-    steam.map((x) => [x.params.name, x.key]),
-    [['Game A', 'notify.steamFits']],
-  );
+  assert.equal(n.filter((x) => x.type === 'steam').length, 0, 'no game notifications any more');
   assert.equal(dueNotifications(data, new Date(2026, 8, 15, 10, 0)).filter((x) => x.type === 'contracts').length, 0, 'only 30, 7 and 1 days before');
 });

@@ -1,5 +1,5 @@
-// Ctrl+K search (pure, unit-tested): one index over notes, tasks, operations, applications, projects, the
-// wishlist, channels and the inbox, plus commands; simple fuzzy matching, recent things first.
+// Ctrl+K search (pure, unit-tested): one index over notes, tasks, operations, applications, channels and the
+// inbox, plus commands; simple fuzzy matching, recent things first.
 
 const norm = (s) =>
   String(s ?? '')
@@ -20,8 +20,6 @@ export function buildIndex(data, label = {}) {
   for (const t of data.tasks || []) items.push({ kind: 'task', id: t.id, title: t.title, sub: t.date, date: t.done ? t.doneAt || t.date : t.date, view: 'tasks' });
   for (const e of data.finance || []) items.push({ kind: 'entry', id: e.id, title: `${cat(e.category)} ${e.type === 'income' ? '+' : '−'}${money(e.amount)}`, sub: [e.note, e.merchant].filter(Boolean).join(' · '), date: e.date, view: 'finance', ref: e.date?.slice(0, 7), extra: String(e.amount) });
   for (const a of data.career?.applications || []) items.push({ kind: 'application', id: a.id, title: `${a.company} — ${a.position}`, sub: a.city || '', date: a.sentAt || a.createdAt || '', view: 'career' });
-  for (const p of data.projects || []) items.push({ kind: 'project', id: p.id, title: p.name, sub: p.description || '', date: p.createdAt || '', view: 'projects' });
-  for (const g of data.wishlist || []) items.push({ kind: 'game', id: g.id, title: g.name, sub: '', date: g.addedAt || '', view: 'games', ref: 'wishlist' });
   for (const c of data.channels || []) items.push({ kind: 'channel', id: c.username, title: c.title || `@${c.username}`, sub: `@${c.username}`, date: '', view: 'channel' });
   for (const x of data.inbox || []) if (x.status === 'new') items.push({ kind: 'inbox', id: x.id, title: x.title || x.subject || '', sub: x.sender || '', date: x.date || '', view: 'inbox' });
   return items;

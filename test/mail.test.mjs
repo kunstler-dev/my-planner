@@ -15,7 +15,6 @@ import {
   processLetter,
   findMatchingEntry,
   billPaidBy,
-  parseGrokAnswer,
   gmailLink,
   DEFAULT_MAIL_RULES,
 } from '../src/renderer/js/mail-parse.js';
@@ -80,7 +79,7 @@ test('application letters: confirmation, invitation, rejection, account mails sk
 
 const ctx = (extra = {}) => {
   let n = 0;
-  return { rules: [], mailRules: DEFAULT_MAIL_RULES, apps: [], finance: [], inbox: [], wishlist: [], rates: { '€': 1, '₴': 50, $: 1.25 }, main: '€', today: '2026-10-29', makeId: () => `id${n++}`, ...extra };
+  return { rules: [], mailRules: DEFAULT_MAIL_RULES, apps: [], finance: [], inbox: [], rates: { '€': 1, '₴': 50, $: 1.25 }, main: '€', today: '2026-10-29', makeId: () => `id${n++}`, ...extra };
 };
 const letter = (o) => ({ messageId: `m${Math.random().toString(36).slice(2)}@example.test`, from: 'noreply@example.test', fromName: 'Example', subject: '', date: '2026-10-28T10:00:00.000Z', text: '', pdf: '', ...o });
 
@@ -98,16 +97,16 @@ test('built-in senders: phone bill from the PDF with a debit date, Stripe, Anthr
   assert.deepEqual(processLetter(letter({ from: 'service@otto-payments.de', subject: 'Dein SEPA-Lastschriftmandat', text: 'Betrag 0,00 €' }), ctx()).items, []);
   assert.equal(processLetter(letter({ from: 'billing@starlink.com', subject: 'Payment failed', text: 'Your payment failed.' }), ctx()).items[0].kind, 'alert');
   assert.deepEqual(processLetter(letter({ from: 'news@starlink.com', subject: 'New Starlink Mini', text: 'Order now' }), ctx()).items, [], 'adverts ignored');
-  const steam = processLetter(letter({ from: 'noreply@steampowered.com', subject: 'Thank you for your Steam purchase!', text: 'Example Quest 2\nTotal: 299,00₴' }), ctx({ wishlist: [{ id: 42, name: 'Example Quest 2' }] }));
-  assert.deepEqual([steam.items[0].category, steam.items[0].steamId, steam.items[0].origCurrency], ['Игры', 42, '₴']);
+  const steam = processLetter(letter({ from: 'noreply@steampowered.com', subject: 'Thank you for your Steam purchase!', text: 'Example Quest 2\nTotal: 299,00₴' }), ctx());
+  assert.deepEqual([steam.items[0].category, steam.items[0].origCurrency, 'steamId' in steam.items[0]], ['Игры', '₴', false]);
 });
 
-test('generic letters: amount found, unknown ones for Grok, repeats skipped, user rules first', () => {
+test('generic letters: amount found, unknown ones stay unparsed, repeats skipped, user rules first', () => {
   const generic = processLetter(letter({ from: 'shop@small-store.test', subject: 'Ihre Rechnung', text: 'Gesamt 15,00 €' }), ctx());
   assert.equal(generic.items[0].amount, 15);
   assert.equal(generic.items[0].category, null, 'category is chosen in the inbox');
   const unknown = processLetter(letter({ from: 'info@unknown.test', subject: 'Zahlung', text: 'Bitte melde dich.' }), ctx());
-  assert.deepEqual([unknown.items.length, unknown.needsGrok, unknown.unparsed.kind], [0, true, 'unparsed']);
+  assert.deepEqual([unknown.items.length, unknown.items[0].kind, unknown.items[0].title], [1, 'unparsed', 'Zahlung']);
   const l = letter({ from: 'shop@small-store.test', subject: 'Ihre Rechnung', text: 'Gesamt 15,00 €' });
   const first = processLetter(l, ctx());
   assert.deepEqual(processLetter(l, ctx({ inbox: first.items })).items, [], 'same Message-ID');
@@ -137,24 +136,6 @@ test('bank match: same amount in the original currency or ±2 % within 2 days, t
   assert.equal(stripe.items[0].match, 'e1');
   assert.equal(billPaidBy({ amount: 39.99, dueDate: '2026-10-30' }, finance)?.id, 'e2');
   assert.equal(billPaidBy({ amount: 100, dueDate: '2026-10-30' }, finance), null);
-});
-
-test('Grok answers are checked', () => {
-  const cats = ['Еда', 'Связь и подписки'];
-  assert.deepEqual(parseGrokAnswer('```json\n{"isFinancial": true, "kind": "expense", "amount": 12.5, "currency": "EUR", "date": "2026-10-28", "merchant": "Shop", "category": "Еда", "dueDate": null}\n```', cats), {
-    isFinancial: true,
-    kind: 'expense',
-    amount: 12.5,
-    currency: '€',
-    date: '2026-10-28',
-    merchant: 'Shop',
-    category: 'Еда',
-    dueDate: null,
-  });
-  assert.equal(parseGrokAnswer('{"isFinancial": true, "category": "Invented", "amount": -3}', cats).category, null);
-  assert.equal(parseGrokAnswer('{"isFinancial": true, "category": "Invented", "amount": -3}', cats).amount, null);
-  assert.equal(parseGrokAnswer('not json', cats), null);
-  assert.equal(parseGrokAnswer('{"kind": "expense"}', cats), null);
 });
 
 test('Gmail link by Message-ID', () => {

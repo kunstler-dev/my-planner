@@ -12,8 +12,6 @@ import { pruneInbox } from './inbox.js';
 import { scheduleMail } from './mail-sync.js';
 import { checkJobs } from './jobs-sync.js';
 import { isNewer } from './update-calc.js';
-import { syncDota, importWishlist } from './games-sync.js';
-import { refreshPrices } from './views/games.js';
 
 const running = new Set();
 export const isSyncing = (key) => running.has(key);
@@ -198,13 +196,8 @@ export async function startAccountSync() {
     for (const a of trustAccounts()) await syncTrust(a.id);
   });
   register('mono', 10 * MINUTE, () => syncMono());
-  // Wishlist prices once a day even when the Games screen isn't opened (target price notifications).
-  register('steam-prices', 24 * 60 * MINUTE, () => refreshPrices({ silent: true }));
   scheduleMail();
   register('jobs', 24 * 60 * MINUTE, () => checkJobs());
-  // OpenDota every 2 hours (free tier: 60 requests a minute, four per update); the Steam wishlist daily if on.
-  register('dota', 120 * MINUTE, () => syncDota());
-  register('steam-wishlist', 24 * 60 * MINUTE, () => (state.data.settings.steamWishlistSync ? importWishlist() : null));
   // Once a day: is there a newer release on GitHub? (The portable build only reports it.)
   register('updates', 24 * 60 * MINUTE, checkUpdates);
   register('inbox-prune', 24 * 60 * MINUTE, () => update((d) => (d.inbox = pruneInbox(d.inbox, today())), { silent: true }));

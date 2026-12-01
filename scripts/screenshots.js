@@ -104,18 +104,6 @@ function demoData() {
       error: '',
     },
     jobs: { searches: [{ id: 'js1', was: 'Fachinformatiker', wo: 'Berlin', umkreis: 30, type: 'ausbildung' }], ignored: [], lastRun: day(0), found: null, error: '' },
-    // OpenDota cache with made-up matches (demo runs never call OpenDota).
-    dota: {
-      profile: { name: 'demo', rankTier: 54, leaderboard: null },
-      wl: { win: 18, lose: 12 },
-      heroes: { 14: 'Pudge', 8: 'Juggernaut', 74: 'Invoker', 86: 'Rubick', 2: 'Axe' },
-      matches: Array.from({ length: 20 }, (_, i) => ({ match_id: 9000 + i, hero_id: [14, 14, 8, 74, 14, 86, 2, 8][i % 8], player_slot: i % 3 ? 1 : 130, radiant_win: i % 4 !== 1, kills: 3 + ((i * 7) % 12), deaths: 1 + ((i * 5) % 9), assists: 4 + ((i * 3) % 14), duration: 1500 + ((i * 337) % 1500), start_time: Math.floor(now.getTime() / 1000) - i * 30000 })),
-      fetchedAt: Date.now() - 40 * 60000,
-      error: '',
-    },
-    // A project timer running for 1 h 25 min.
-    timer: { projectId: 'pr1', startedAt: Date.now() - 85 * 60000 },
-    timerLast: 'pr1',
     rules: [{ id: 'ru1', field: 'desc', value: 'silpo', category: 'Еда', kind: 'expense', createdAt: day(5) }],
     // Letters (made up): a phone bill due soon, a receipt matching a bank operation, an invitation, a failed payment.
     bills: [{ id: 'b1', title: 'Vodafone', amount: 39.99, dueDate: day(-3), paid: false, ref: 'mail:demo-voda@example.test', category: 'Связь и подписки' }],
@@ -159,35 +147,14 @@ function demoData() {
         { id: 'p7', company: 'Muster Systemhaus', position: 'Ausbildung Fachinformatiker/in - Systemintegration', kind: 'ausbildung', city: 'Potsdam', status: 'wish', refnr: 'demo-2', link: 'https://www.arbeitsagentur.de/jobsuche/', isNew: true, source: 'jobs', createdAt: day(0) },
       ],
     },
-    projects: [
-      { id: 'pr1', name: 'Planner', status: 'active', description: 'Десктопный планер', money: 'Продажа шаблонов', hours: [{ hours: 12, date: day(2) }], milestones: [{ id: 'm1', title: 'Релиз 1.3', done: true, doneAt: day(0) }, { id: 'm2', title: 'Сайт', done: false }] },
-      { id: 'pr2', name: 'ELT-бот', status: 'launched', description: 'Telegram Mini App', money: 'Реклама, подписки', hours: [{ hours: 40, date: day(6) }], milestones: [] },
-    ],
-    wishlist: [
-      { id: 1245620, name: 'ELDEN RING', image: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/capsule_231x87.jpg', target: 40, history: [] },
-      { id: 1091500, name: 'Cyberpunk 2077', image: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1091500/capsule_231x87.jpg', target: null, history: [] },
-    ],
-    ranks: {
-      dota: { goal: 4000, entries: [{ id: 'k1', date: day(40), value: 3050 }, { id: 'k2', date: day(20), value: 3180, note: 'Проиграл линию, мало стакал' }, { id: 'k3', date: day(2), value: 3320, note: 'Хорошо зашёл Pudge' }] },
-      faceit: { goal: 1351, entries: [{ id: 'f1', date: day(30), value: 1120 }, { id: 'f2', date: day(3), value: 1205 }] },
-      deadlock: { goal: 71, entries: [{ id: 'l1', date: day(25), value: 50 }, { id: 'l2', date: day(1), value: 56 }] },
-    },
-    clips: [
-      { id: 'v1', title: 'Хук через всю карту', game: 'Dota 2', status: 'published', date: day(5), views: { tiktok: 12400, shorts: 3100, youtube: 0 } },
-      { id: 'v2', title: 'Эйс с дигла', game: 'CS2', status: 'edit', views: {} },
-      { id: 'v3', title: 'Топ-5 фейлов недели', game: 'Deadlock', status: 'idea', views: {} },
-    ],
   };
-  finance.push({ id: 'pf1', type: 'income', amount: 300, category: 'Продажи', date: day(3), note: 'Заказ', projectId: 'pr1' });
+  finance.push({ id: 'pf1', type: 'income', amount: 300, category: 'Продажи', date: day(3), note: 'Заказ' });
   // Imported from Monobank (made up).
   finance.push(
     { id: 'm1', type: 'expense', amount: 7.4, category: 'Еда', date: day(0), note: 'Silpo', desc: 'Silpo', source: 'mono', extId: 'demo-m1', accountId: 'ua', origAmount: 310, origCurrency: '₴' },
     { id: 'm2', type: 'expense', amount: 3.1, category: 'Транспорт', date: day(1), note: 'Uklon', desc: 'Uklon', source: 'mono', extId: 'demo-m2', accountId: 'ua', origAmount: 130, origCurrency: '₴', hold: true },
   );
-  return { ...v3, version: 1, settings: { theme: 'light', lang, steamId: '76561190000000001', mail: { enabled: true, address: 'name@example.com', interval: 15, grok: false }, currency: '₽', pets: true, petsColor: false, grokModel: 'grok-4', channel: '' }, finance, tasks, channel: { title: '', username: '', snapshots: [], posts: {}, fetchedAt: 0 }, chat: [
-    { role: 'user', content: 'Посмотри на мои финансы и скажи, где я теряю деньги.' },
-    { role: 'assistant', content: '### Коротко\nТы откладываешь **~40%** дохода — это хорошо.\n\n- Реклама канала: 5 тыс. ₽/мес — проверь окупаемость закупов\n- Еда: можно срезать 10–15%\n\n1. Заведи лимит на развлечения\n2. Считай цену подписчика с каждого закупа' },
-  ] };
+  return { ...v3, version: 1, settings: { theme: 'light', lang, mail: { enabled: true, address: 'name@example.com', interval: 15 }, currency: '₽', pets: true, petsColor: false, channel: '' }, finance, tasks, channel: { title: '', username: '', snapshots: [], posts: {}, fetchedAt: 0 } };
 }
 
 fs.writeFileSync(path.join(dataDir, 'data.json'), JSON.stringify(demoData()));
@@ -223,7 +190,6 @@ app.on('browser-window-created', (_e, win) => {
     try {
       await wait(1500);
       log('start');
-      await js(`window.api.grok.setKey('xai-demo-key')`);
       const submitInput = (value) => js(`(() => { const i = document.querySelector('main form input'); i.value = ${JSON.stringify(value)}; i.form.requestSubmit(); })()`);
       await click('channel');
       for (const [i, ch] of channels.entries()) {
@@ -243,19 +209,15 @@ app.on('browser-window-created', (_e, win) => {
           ['accounts'],
           ['inbox'],
           ['career'],
-          ['projects'],
           ['channel', ['plan', 'ads', 'stats']],
           ['tasks'],
           ['notes'],
-          ['games', ['ranks', 'clips', 'wishlist']],
           ['review'],
-          ['grok'],
           ['settings'],
         ];
         for (const [name, tabs] of views) {
-          if (theme === 'dark' && !['home', 'finance', 'accounts', 'inbox', 'career', 'games', 'settings'].includes(name)) continue;
+          if (theme === 'dark' && !['home', 'finance', 'accounts', 'inbox', 'career', 'review', 'settings'].includes(name)) continue;
           await click(name);
-          if (name === 'grok') await wait(6000);
           await shot(`${name}-${theme}`);
           if (name === 'home' && theme === 'light') {
             await js(`document.querySelector('[data-action=customize]').click()`);
@@ -298,13 +260,6 @@ app.on('browser-window-created', (_e, win) => {
             await tab(t);
             if (t !== tabs.at(-1)) await shot(`${name}-${t}-${theme}`);
           }
-        }
-        if (theme === 'light') {
-          await click('grok');
-          await js(`document.querySelector('main .chip[data-quick=money]')?.click()`);
-          await wait(8000);
-          log('grok toast:', await js("document.getElementById('toast')?.textContent"));
-          await shot('grok-filled-light');
         }
       }
       // The quick entry window: open it, type a line, shoot it.

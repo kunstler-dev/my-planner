@@ -6,8 +6,7 @@ import { t, num } from '../i18n.js';
 import { openModal } from '../modal.js';
 import { lineChart } from '../charts.js';
 import { today, prettyDate, weekdays, dateTime } from '../dates.js';
-import { parseChannelPage, mergePosts, addSnapshot, postList, windowStats, subscriberDelta, timing, summaryForAI } from '../tg.js';
-import { go } from '../app.js';
+import { parseChannelPage, mergePosts, addSnapshot, postList, windowStats, subscriberDelta, timing } from '../tg.js';
 import { planTab, adsTab } from './channel-extra.js';
 
 const STALE_MS = 3 * 3600 * 1000;
@@ -186,10 +185,6 @@ function heatmap(tm) {
   );
 }
 
-export function askGrokAboutChannel() {
-  go('grok', { prompt: `${t('prompt.channel')}\n\n${summaryForAI(activeChannel(), today())}` });
-}
-
 function channelSwitcher(ch) {
   const list = state.data.channels;
   return h(
@@ -250,7 +245,6 @@ export function channelView() {
         t('channel.remove'),
       ),
       h('button', { class: 'btn', disabled: loading, onclick: () => refreshChannel(ch.username) }, icon('refresh', 16), loading ? t('common.updating') : t('common.update')),
-      h('button', { class: 'btn primary', disabled: !posts.length, onclick: askGrokAboutChannel }, icon('spark', 16), t('channel.grok')),
     ),
   );
   if (chTab !== 'stats') return h('div', { class: 'page' }, head, channelSwitcher(ch), channelTabs(), ...(chTab === 'plan' ? planTab(ch) : adsTab(ch)));

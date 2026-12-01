@@ -30,10 +30,6 @@ function decide(row, type) {
       Object.assign(d.finance.find((e) => e.id === cur.match), { merchant: cur.merchant || cur.title, mailLink: cur.link, mailSubject: cur.subject });
     } else if (type) {
       d.finance.push({ ...inboxToEntry({ ...cur, category: cur.category || CAT.other }, type, uid), ...(cur.source === 'mail' ? { merchant: cur.merchant, mailLink: cur.link } : {}) });
-      if (cur.steamId != null) {
-        const game = d.wishlist.find((g) => g.id === cur.steamId);
-        if (game) game.boughtAt = cur.date;
-      }
     }
     for (const b of d.bills) if (type && b.ref === cur.ref) Object.assign(b, { paid: true, paidAt: today() });
     d.inbox = resolve(d.inbox, item.id, type ? 'accepted' : 'dismissed', today());

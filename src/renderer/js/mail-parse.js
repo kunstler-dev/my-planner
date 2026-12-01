@@ -14,8 +14,7 @@ const round2 = (v) => Math.round(v * 100) / 100;
 
 /**
  * { id, domain, action: 'expense' | 'alert' | 'skip', category, pdf?: amount from the PDF first,
- *   skip?: subject words that mean «ignore», only?: words that must be present (else ignore), merchantFromSubject?,
- *   steam?: mark a wishlist game bought }
+ *   skip?: subject words that mean «ignore», only?: words that must be present (else ignore), merchantFromSubject? }
  */
 export const DEFAULT_MAIL_RULES = [
   { id: 'vodafone', domain: 'kundenservice.vodafone.com', action: 'expense', category: CAT.subscriptions, pdf: true },
@@ -24,7 +23,7 @@ export const DEFAULT_MAIL_RULES = [
   { id: 'otto', domain: 'otto.de', action: 'expense', category: CAT.shopping, skip: ['SEPA', 'Mandat'] },
   { id: 'otto-payments', domain: 'otto-payments.de', action: 'expense', category: CAT.shopping, skip: ['SEPA', 'Mandat'] },
   { id: 'starlink', domain: 'starlink.com', action: 'alert', only: ['payment failed', 'payment declined', 'unsuccessful', 'fehlgeschlagen', 'abgelehnt', 'past due', 'überfällig'] },
-  { id: 'steam', domain: 'steampowered.com', action: 'expense', category: CAT.games, steam: true, only: ['purchase', 'kauf', 'receipt', 'beleg'] },
+  { id: 'steam', domain: 'steampowered.com', action: 'expense', category: CAT.games, only: ['purchase', 'kauf', 'receipt', 'beleg'] },
 ];
 
 export const domainOf = (address) => String(address || '').toLowerCase().split('@')[1] || '';
@@ -128,18 +127,12 @@ export function parseDueDate(text) {
   return best;
 }
 
-// ---- merchants, Steam ----
+// ---- merchants ----
 
 /** «Your receipt from Example Ltd #1234-5678» → «Example Ltd». */
 export function merchantFromSubject(subject) {
   const m = /(?:receipt from|quittung von|beleg von|rechnung von)\s+(.+?)(?:\s+#[\w-]+|\s*$)/i.exec(String(subject || ''));
   return m ? m[1].trim() : '';
-}
-
-/** A Steam receipt that names a game from the wishlist → that wishlist item. */
-export function steamGame(text, wishlist) {
-  const t = String(text || '').toLowerCase();
-  return (wishlist || []).find((g) => g.name && g.name.length > 2 && t.includes(g.name.toLowerCase())) || null;
 }
 
 // ---- applications ----
@@ -184,36 +177,10 @@ export function classifyCareer(subject, text) {
 
 const looksLikeApplication = (t) => /bewerb|application|ausbildung|stelle|position|vacancy|vakanz/i.test(t);
 
-// ---- links, Grok answers ----
+// ---- links ----
 
 /** Opens the letter in Gmail by its Message-ID. */
 export const gmailLink = (messageId) => `https://mail.google.com/mail/u/0/#search/rfc822msgid%3A${encodeURIComponent(messageId)}`;
-
-const GROK_CURRENCY = { EUR: '€', UAH: '₴', USD: '$' };
-const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-
-/** Grok's strict JSON (possibly wrapped in a code fence) → checked fields, or null when it isn't usable. */
-export function parseGrokAnswer(text, categories) {
-  const m = /\{[\s\S]*\}/.exec(String(text || ''));
-  if (!m) return null;
-  let j;
-  try {
-    j = JSON.parse(m[0]);
-  } catch {
-    return null;
-  }
-  if (typeof j !== 'object' || j === null || typeof j.isFinancial !== 'boolean') return null;
-  return {
-    isFinancial: j.isFinancial,
-    kind: ['expense', 'income', 'alert'].includes(j.kind) ? j.kind : null,
-    amount: typeof j.amount === 'number' && j.amount > 0 && j.amount < 1e7 ? round2(j.amount) : null,
-    currency: GROK_CURRENCY[j.currency] || null,
-    date: isDate(j.date) ? j.date : null,
-    merchant: typeof j.merchant === 'string' ? j.merchant.slice(0, 80) : null,
-    category: categories.includes(j.category) ? j.category : null,
-    dueDate: isDate(j.dueDate) ? j.dueDate : null,
-  };
-}
 
 // ---- matching with bank operations ----
 
@@ -240,12 +207,12 @@ export function billPaidBy(bill, finance) {
 
 /**
  * letter: { messageId, from, fromName, subject, date (ISO), text, pdf }.
- * ctx: { rules (user rules), mailRules, apps, finance, inbox, wishlist, rates, main, today, makeId }.
- * Returns { items: inbox items, bills, needsGrok } — needsGrok: nothing known matched, the caller may ask Grok.
+ * ctx: { rules (user rules), mailRules, apps, finance, inbox, rates, main, today, makeId }.
+ * Returns { items: inbox items, bills }; a letter from an unknown sender without an amount becomes an «unparsed» item.
  */
 export function processLetter(letter, ctx) {
   const ref = `mail:${letter.messageId}`;
-  const none = { items: [], bills: [], needsGrok: false };
+  const none = { items: [], bills: [] };
   if (!letter.messageId || (ctx.inbox || []).some((x) => x.ref === ref)) return none;
   const domain = domainOf(letter.from);
   const date = isoOf(new Date(letter.date));
@@ -262,32 +229,31 @@ export function processLetter(letter, ctx) {
     if (status === 'skip') return none;
     const app = matchApplication(ctx.apps, { domain, fromName: letter.fromName, subject: letter.subject, text });
     if (status && (app || looksLikeApplication(all))) {
-      return { items: [{ ...base, kind: 'career', career: { status, appId: app?.id || null, company: app?.company || letter.fromName || domain } }], bills: [], needsGrok: false };
+      return { items: [{ ...base, kind: 'career', career: { status, appId: app?.id || null, company: app?.company || letter.fromName || domain } }], bills: [] };
     }
   }
 
   if (mailRule) {
     if (mailRule.action === 'skip' || hasWord(letter.subject, mailRule.skip)) return none;
     if (mailRule.only && !hasWord(all, mailRule.only)) return none;
-    if (mailRule.action === 'alert') return { items: [{ ...base, kind: 'alert', title: letter.subject || domain }], bills: [], needsGrok: false };
+    if (mailRule.action === 'alert') return { items: [{ ...base, kind: 'alert', title: letter.subject || domain }], bills: [] };
   }
 
   const money = parseAmount(mailRule?.pdf ? `${letter.pdf || ''}\n${text}` : `${text}\n${letter.pdf || ''}`);
   const merchant = (mailRule?.merchantFromSubject && merchantFromSubject(letter.subject)) || letter.fromName || domain;
-  if (!money) return { items: mailRule ? [{ ...base, kind: 'unparsed', title: letter.subject || merchant }] : [], bills: [], needsGrok: !mailRule, unparsed: { ...base, kind: 'unparsed' } };
-  return expenseFromMoney(base, { money, merchant, dueDate: parseDueDate(all), category: userRule?.category || mailRule?.category || null, steam: mailRule?.steam ? steamGame(all, ctx.wishlist)?.id ?? null : null }, ctx);
+  if (!money) return { items: [{ ...base, kind: 'unparsed', title: mailRule ? letter.subject || merchant : base.title }], bills: [] };
+  return expenseFromMoney(base, { money, merchant, dueDate: parseDueDate(all), category: userRule?.category || mailRule?.category || null }, ctx);
 }
 
-/** Inbox item (and a bill when the due date is ahead) for a found amount; also used for Grok answers. */
-export function expenseFromMoney(base, { money, merchant, dueDate, category, steam = null, kind = 'expense', date }, ctx) {
+/** Inbox item (and a bill when the due date is ahead) for a found amount. */
+export function expenseFromMoney(base, { money, merchant, dueDate, category, kind = 'expense', date }, ctx) {
   const cur = money.currency || '€';
   const amount = round2(convert(money.amount, cur, ctx.main, ctx.rates));
   // A debit date that has passed is the operation date; a due date ahead stays a bill until paid.
   const when = date || (dueDate && dueDate <= ctx.today ? dueDate : base.date);
   const item = { ...base, kind, title: merchant || base.title, merchant, amount, currency: ctx.main, origAmount: money.amount, origCurrency: cur, date: when, dueDate: dueDate || null, category, suggested: category };
-  if (steam != null) item.steamId = steam;
   const match = kind === 'expense' ? findMatchingEntry(ctx.finance, { origAmount: money.amount, origCurrency: cur, amount, date: item.date }) : null;
   if (match) item.match = match.id;
   const bills = kind === 'expense' && dueDate && dueDate > ctx.today && !match ? [{ id: ctx.makeId(), title: merchant || base.title, amount, dueDate, paid: false, ref: base.ref, category }] : [];
-  return { items: [item], bills, needsGrok: false };
+  return { items: [item], bills };
 }

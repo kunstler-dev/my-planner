@@ -1,4 +1,4 @@
-// Home: money, channels, career and game time at a glance; today's tasks and habits, upcoming payments.
+// Home: money, channels and career at a glance; today's tasks and habits, upcoming payments.
 // Cards come from a registry (later features add theirs with registerHomeCard); «Customize» shows, hides and
 // reorders them, the layout is kept in settings.homeLayout. Cards without data hide themselves.
 import { state, update } from '../state.js';
@@ -9,14 +9,13 @@ import { today, thisMonth, longToday, prettyDate, addDays } from '../dates.js';
 import { totals, inMonth } from '../finance-calc.js';
 import { postList, subscriberDelta } from '../tg.js';
 import { entryModal, entryOp, opList } from './finance.js';
-import { askGrokAboutChannel, activeChannel } from './channel.js';
+import { activeChannel } from './channel.js';
 import { go } from '../app.js';
 import { netWorth, upcoming, careerStats, budgetStatus } from '../planner-calc.js';
 import { catLabel, accountName } from '../labels.js';
 import { layoutOrder, moveCard, toggleHidden, toColumns } from '../home-layout.js';
 import { newItems } from '../inbox.js';
 import { runway, safeToSpend, cancelDeadline } from '../money-calc.js';
-import { gamesCard } from './games.js';
 import { habitRow } from './tasks.js';
 
 function greeting() {
@@ -132,8 +131,8 @@ export function registerHomeCard(def) {
 }
 
 const hasChannel = () => state.data.channels.length > 0;
-// Default order; the three columns are filled row by row, so this gives tasks + habits | operations + payments | games + channel.
-const DEFAULT_ORDER = ['money', 'month', 'spend', 'runway', 'inbox', 'subscribers', 'career', 'tasks', 'recent', 'games', 'habits', 'upcoming', 'channel'];
+// Default order; the three columns are filled row by row, so this gives tasks + channel | operations | habits + payments.
+const DEFAULT_ORDER = ['money', 'month', 'spend', 'runway', 'inbox', 'subscribers', 'career', 'tasks', 'recent', 'habits', 'channel', 'upcoming'];
 const knownIds = () => [...DEFAULT_ORDER.filter((id) => CARDS.some((c) => c.id === id)), ...CARDS.map((c) => c.id).filter((id) => !DEFAULT_ORDER.includes(id))];
 
 registerHomeCard({
@@ -256,7 +255,6 @@ registerHomeCard({
     );
   },
 });
-registerHomeCard({ id: 'games', render: () => gamesCard() });
 registerHomeCard({
   id: 'channel',
   available: hasChannel,
@@ -291,7 +289,6 @@ registerHomeCard({
               format: compact,
             }),
             h('div', { class: 'muted', style: { fontSize: '12.5px' } }, t('home.reach20')),
-            h('button', { class: 'btn', onclick: askGrokAboutChannel }, icon('spark', 16), t('home.grokChannel')),
           )
         : empty(t('home.connectHint')),
     );

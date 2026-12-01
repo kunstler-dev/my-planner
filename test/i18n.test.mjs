@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { DICTS, LANGS, t, setLang, mainStrings } from '../src/renderer/js/i18n.js';
 import { catLabel, catValue, accountName, accountNameValue, docTitle, rateSource } from '../src/renderer/js/labels.js';
 import { CATEGORY_KEYS, DEFAULT_CATEGORIES } from '../src/renderer/js/finance-calc.js';
-import { dotaMedal, MEDAL_KEYS } from '../src/renderer/js/games-calc.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const files = (dir) =>
@@ -133,12 +132,3 @@ test('default accounts and documents are translated until renamed', () => {
   setLang('ru');
 });
 
-test('Dota medals in every language', () => {
-  for (const lang of LANGS) {
-    setLang(lang);
-    const names = MEDAL_KEYS.map((k) => t(`medal.${k}`));
-    assert.ok(dotaMedal(3100, names).endsWith(' 1'));
-    assert.equal(dotaMedal(6000, names), t('medal.immortal'));
-  }
-  setLang('ru');
-});

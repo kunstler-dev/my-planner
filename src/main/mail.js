@@ -111,19 +111,4 @@ async function fetchMail({ user, pass, lastUid = 0, uidValidity = '', senders = 
   }
 }
 
-/** Asks Grok for strict JSON about one unknown letter: only sender, subject, date and the first 3000 characters. */
-function grokMailMessages({ from, subject, date, text, categories }) {
-  return [
-    {
-      role: 'system',
-      content:
-        'You read one e-mail and answer with strict JSON only, no prose, no code fences: ' +
-        '{"isFinancial": boolean, "kind": "expense" | "income" | "alert" | null, "amount": number | null, "currency": "EUR" | "UAH" | "USD" | null, ' +
-        '"date": "YYYY-MM-DD" | null, "merchant": string | null, "category": string | null, "dueDate": "YYYY-MM-DD" | null}. ' +
-        `category must be exactly one of: ${JSON.stringify(categories)} or null.`,
-    },
-    { role: 'user', content: `From: ${from}\nSubject: ${subject}\nDate: ${date}\n\n${String(text || '').slice(0, 3000)}` },
-  ];
-}
-
-module.exports = { buildSearch, htmlToText, parseMessage, fetchMail, grokMailMessages, validEmail, validDomain, FIRST_DAYS };
+module.exports = { buildSearch, htmlToText, parseMessage, fetchMail, validEmail, validDomain, FIRST_DAYS };

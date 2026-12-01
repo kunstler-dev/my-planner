@@ -1,5 +1,5 @@
 // Career: Ausbildung / job applications as a compact list (inline status, quick add, filters), weekly goal,
-// follow-up reminders, Bewerbung documents and Grok helpers for the Anschreiben, follow-ups and interview prep.
+// follow-up reminders and Bewerbung documents.
 import { state, update } from '../state.js';
 import { h, icon, uid, card, empty } from '../ui.js';
 import { t } from '../i18n.js';
@@ -7,7 +7,6 @@ import { formModal } from '../modal.js';
 import { today, prettyDate, addDays } from '../dates.js';
 import { APP_STATUSES, careerStats } from '../planner-calc.js';
 import { docTitle } from '../labels.js';
-import { go } from '../app.js';
 import { JOB_TYPES } from '../jobs-calc.js';
 import { checkJobs, isJobsChecking, ignoreJob } from '../jobs-sync.js';
 
@@ -98,24 +97,6 @@ function setStatus(a, status) {
     const i = d.career.applications.findIndex((x) => x.id === a.id);
     d.career.applications[i] = withStatus(d.career.applications[i], status);
   });
-}
-
-export function anschreibenPrompt(a) {
-  return t('prompt.anschreiben', {
-    what: a.kind === 'job' ? t('prompt.vacancy') : kindLabel(a.kind),
-    position: a.position,
-    company: a.company,
-    city: a.city ? ` (${a.city})` : '',
-    note: a.note ? `${t('prompt.vacancyNote', { note: a.note })}\n` : '',
-  });
-}
-
-function interviewPrompt(a) {
-  return t('prompt.interview', { kind: kindLabel(a.kind), position: a.position, company: a.company });
-}
-
-function followUpPrompt(a) {
-  return t('prompt.followUp', { company: a.company, position: a.position, when: a.sentAt ? prettyDate(a.sentAt) : t('prompt.recently') });
 }
 
 function goalModal() {
@@ -249,14 +230,6 @@ function statusPill(a) {
 function appRow(a) {
   const due = isDue(a);
   const meta = [kindLabel(a.kind), a.city, a.status !== 'wish' && a.sentAt && t('career.sentShort', { date: prettyDate(a.sentAt) }), a.start && t('career.startShort', { start: a.start })].filter(Boolean);
-  const grok =
-    a.status === 'interview'
-      ? h('button', { class: 'btn ghost sm', title: t('career.prepHint'), onclick: () => go('grok', { prompt: interviewPrompt(a) }) }, icon('spark', 13), t('career.prep'))
-      : due
-        ? h('button', { class: 'btn ghost sm', title: t('career.letterHint'), onclick: () => go('grok', { prompt: followUpPrompt(a) }) }, icon('spark', 13), t('career.letter'))
-        : a.status === 'wish' || a.status === 'sent'
-          ? h('button', { class: 'btn ghost sm', title: t('career.anschreibenHint'), onclick: () => go('grok', { prompt: anschreibenPrompt(a) }) }, icon('spark', 13), 'Anschreiben')
-          : null;
   return h(
     'div',
     { class: `app-row status-${a.status}${due ? ' due' : ''}`, 'data-id': a.id },
@@ -269,7 +242,7 @@ function appRow(a) {
     ),
     a.refnr && a.status === 'wish' && h('button', { class: 'btn ghost sm', title: t('jobs.ignoreHint'), onclick: () => ignoreJob(a) }, t('jobs.ignore')),
     due && h('span', { class: 'due-pill', title: t('career.followUpOn', { date: prettyDate(a.followUp) }) }, t('career.writeAgain')),
-    h('div', { class: 'app-actions' }, grok, a.link && h('a', { class: 'btn ghost sm icon-only', href: a.link, target: '_blank', title: t('career.vacancy') }, icon('up', 14))),
+    h('div', { class: 'app-actions' }, a.link && h('a', { class: 'btn ghost sm icon-only', href: a.link, target: '_blank', title: t('career.vacancy') }, icon('up', 14))),
   );
 }
 
@@ -388,7 +361,6 @@ export function careerView() {
                   'div',
                   { class: 'list-row' },
                   h('div', { class: 'grow', style: { cursor: 'pointer' }, onclick: () => appModal(a) }, h('div', { class: 'title' }, a.company), h('div', { class: 'meta' }, t('tasks.since', { date: prettyDate(a.followUp) }))),
-                  h('button', { class: 'btn ghost sm', onclick: () => go('grok', { prompt: followUpPrompt(a) }) }, icon('spark', 13), t('career.letter')),
                 ),
               ),
             ),

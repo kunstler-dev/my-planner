@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { valueTicks, uniqueLabels, categoryTicks } from '../src/renderer/js/charts-calc.js';
 import { layoutOrder, moveCard, toggleHidden, toColumns } from '../src/renderer/js/home-layout.js';
-import { deadlockName } from '../src/renderer/js/games-calc.js';
 
 const { normalize } = createRequire(import.meta.url)('../src/main/store.js');
 
@@ -18,15 +17,6 @@ test('value ticks: even steps, or multiples of a step', () => {
     [54, 60],
   );
   assert.deepEqual(valueTicks(50, 51, { step: 6 }), [{ value: 50, label: '50' }], 'a range without a multiple keeps its start');
-});
-
-test('Deadlock axis never shows the same tier twice', () => {
-  const tier = (v) => deadlockName(v).split(' ')[0];
-  // The old even split of Oracle 3 … Phantom 3 gave «Oracle, Oracle, Phantom, Phantom».
-  const even = valueTicks(48, 58, { count: 3, format: tier }).map((t) => t.label);
-  assert.equal(new Set(even).size, even.length);
-  const byTier = valueTicks(45, 59, { step: 6, format: tier }).map((t) => t.label);
-  assert.deepEqual(byTier, ['Oracle', 'Phantom']);
 });
 
 test('rounded labels are not repeated', () => {
